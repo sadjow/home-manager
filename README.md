@@ -360,6 +360,7 @@ The configuration is modular. Key files to modify:
 - **`home/nix/default.nix`**: User Nix settings
 - **`home/nix/caches.nix`**: Binary cache URLs and public signing keys
 - **`home/shell.nix`**: Shell configuration and direnv integration
+- **`home/ssh.nix`**: SSH client defaults; host entries go in the unmanaged `~/.ssh/config.local`
 - **`flake.nix`**: Add new input flakes or change system configurations
 
 ### Adding Binary Caches

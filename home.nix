@@ -54,6 +54,7 @@ in {
     # ./home/claude-code-settings.nix  # Disabled - Claude Code manages its own MCP servers
     ./home/shell.nix
     ./home/git.nix
+    ./home/ssh.nix
     ./home/cursor.nix
   ];
 
