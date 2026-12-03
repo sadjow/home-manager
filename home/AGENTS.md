@@ -34,6 +34,7 @@ Write audience-facing text, including messages sent for me, with the precision o
 - choose the verb that says exactly what readers will see happen, such as "is stored", "is discarded", or "stays disabled", over a loose or figurative one, such as "works", "is gone", or "reaches the server"
 - state the limits of each claim: the case it covers, when it holds, and, for a change, what stays the same
 - give each pronoun one possible referent, or repeat the name
+- convert a clock time, and its date, to its readers' time zone and name the zone; mine is UTC-3. Add UTC in parentheses, with its date when that differs, for readers who will match the time against logs: "12:18 UTC-3 (15:18 UTC)". Leave timestamps unchanged in code, queries, quoted output, and a record kept in one stated zone
 - to shorten, remove whole statements and keep the names and limits of those that remain; to be more precise, sharpen the points above before adding mechanism
 
 ## Agent Harness
