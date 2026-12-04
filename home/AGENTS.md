@@ -90,6 +90,7 @@ Write audience-facing text, including messages sent for me, with the precision o
 - run project commands through the declared direnv/devenv environment; serialize `devenv shell` calls within each worktree because they update shared generated state
 - start long-running project services in named tmux sessions with `tmux-project-services`; short tests and builds can run directly
 - for AWS access, default to the `<account>-readonly` profile; use the writable `<account>` profile only when I explicitly ask for a change in that account, or when the task needs an action the read-only role denies and I have authorized it. Load the installed AWS profile skill before running AWS commands or asking me to fix credentials
+- run 1Password CLI commands as `op-shared-session <op arguments> --account <sign-in address>`, not plain `op`: without a terminal, plain `op` asks me for Touch ID on every command, and `op-shared-session` asks once
 - we are in 2026
 
 ## DRY And SSOT
