@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154 # The Nix wrapper sets caller_path, session_name, tmux_socket, requests_variable, and agent_label before this script.
 set -euo pipefail
 
-session_name="op-shared-session"
-state_directory="${XDG_STATE_HOME:-$HOME/.local/state}/op-shared-session"
-requests_variable="OP_SHARED_SESSION_REQUESTS"
+session_tmux() {
+  tmux -S "$tmux_socket" "$@"
+}
 
 requests_fifo() {
   local assignment
-  assignment=$(tmux show-environment -t "=$session_name" "$requests_variable" 2>/dev/null) || return 1
+  assignment=$(session_tmux show-environment -t "=$session_name" "$requests_variable" 2>/dev/null) || return 1
   [[ $assignment == "$requests_variable="* ]] || return 1
   printf '%s' "${assignment#*=}"
 }
 
-start_broker() {
-  local broker_command
-  broker_command=$(printf '%q ' \
-    "$(command -v op-shared-session-broker)" "$session_name" "$state_directory" "$requests_variable")
-  # A concurrent caller may create the session first; waiting for the FIFO covers both outcomes.
-  tmux new-session -d -s "$session_name" "$broker_command" 2>/dev/null || true
+start_session() {
+  # The session must come from launchd: one started here would belong to the caller's application.
+  if ! /bin/launchctl kickstart "gui/$UID/$agent_label" 2>/dev/null; then
+    echo "op-shared-session: launchd could not start the agent '$agent_label' that runs 1Password CLI commands. Apply the Home Manager configuration with 'home-manager switch', then run this command again." >&2
+    exit 1
+  fi
 }
 
 await_requests_fifo() {
@@ -32,10 +33,10 @@ await_requests_fifo() {
   return 1
 }
 
-tmux has-session -t "=$session_name" 2>/dev/null || start_broker
+session_tmux has-session -t "=$session_name" 2>/dev/null || start_session
 
 if ! requests=$(await_requests_fifo); then
-  echo "op-shared-session: the tmux session '$session_name' that runs 1Password CLI commands did not start. Check that tmux can create a session, then run this command again." >&2
+  echo "op-shared-session: the tmux session '$session_name' that runs 1Password CLI commands did not start. Run 'launchctl print gui/$UID/$agent_label' to see the state of the launchd agent that starts it, then run this command again." >&2
   exit 1
 fi
 
@@ -69,7 +70,6 @@ printf '%s\n' "$request_directory" > "$requests"
 
 {
   printf '%s\0' "$PWD" "$#" "$@"
-  # shellcheck disable=SC2154 # caller_path is set by the Nix wrapper before this script.
   env --null "PATH=$caller_path"
 } > "$request_directory/request"
 
