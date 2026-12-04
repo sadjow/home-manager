@@ -58,6 +58,7 @@ class T3CodeSettingsActivationTest(unittest.TestCase):
             self.assertEqual(instances['cursor_spireworks']['displayName'],
                              instances['codex_spireworks']['displayName'])
             self.assertEqual(instances['cursor_spireworks']['driver'], 'cursor')
+            self.assertEqual(instances['antigravity'], {'driver': 'antigravity', 'enabled': True})
             self.assertEqual(instances['claude_stackbuilders']['config'],
                              {'binaryPath': 'claude-stackbuilders', 'homePath': '~/.claude-stackbuilders'})
             self.assertEqual(instances['claude_spireworks']['config'],

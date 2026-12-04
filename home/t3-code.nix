@@ -49,6 +49,12 @@ let
         enabled = true;
         config.binaryPath = "codex";
       };
+      # T3 Code downloads the agy runtime it was released against and keeps the
+      # Google sign-in in its own profile, so no binaryPath or homePath applies.
+      antigravity = {
+        driver = "antigravity";
+        enabled = true;
+      };
       claude_spireworks = claudeProfileInstance {
         profile = "claude-spireworks";
         organization = organizations.spireworks;

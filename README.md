@@ -114,7 +114,7 @@ See [OpenAI's default permissions documentation](https://learn.chatgpt.com/docs/
 UI: the `claudeAgent` and `codex` instances, the isolated `claude_spireworks`,
 `claude_stackbuilders`, and `codex_spireworks` instances built from
 `home/claude/profiles.nix` and `home/codex/profiles.nix`, and the
-`cursor_spireworks` instance. Each activation merges them into `~/.t3/userdata/settings.json` with the same
+`cursor_spireworks` and `antigravity` instances. Each activation merges them into `~/.t3/userdata/settings.json` with the same
 three-way reconciliation as the Claude settings: the file stays writable with
 mode `600`, provider fields chosen in the UI survive while the declared fields
 are unchanged, and T3 Code reloads the file as soon as activation rewrites it.
@@ -129,6 +129,13 @@ in `home/t3-code.nix`; the instance runs the profile's wrapper command and point
 
 `cursor_spireworks` uses the Cursor agent's browser login, which the agent keeps
 once per machine in the macOS keychain.
+
+The `antigravity` instance is declared enabled with no binary path. T3 Code runs
+Google's `agy` command-line runtime, which is a separate installation from the
+Antigravity desktop app, and downloads the version it supports into
+`~/.t3/tools/antigravity-acp`. After the first activation, open the Antigravity
+provider in the T3 Code Settings UI once to install that runtime and sign in with
+a Google account; T3 Code keeps the sign-in in its own profile.
 
 ### Shared Codex daemon
 
