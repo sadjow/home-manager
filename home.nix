@@ -56,6 +56,7 @@ in {
     ./home/git.nix
     ./home/ssh.nix
     ./home/cursor.nix
+    ./home/one-password.nix
   ];
 
   # The home.packages option allows you to install Nix packages into your
@@ -92,7 +93,6 @@ in {
     pkgs.cachix
     pkgs.git-lfs
     pkgs.jq
-    pkgs._1password-cli
     pkgs.github-copilot-cli
     piPackage
     piPersonal

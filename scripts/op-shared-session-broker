@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Job control puts each request handler in its own background process group.
+# In the pane's foreground group `op` could read the terminal, so it would wait
+# at an interactive prompt, such as its account menu, that no caller can answer.
+set -m
+
+if (( $# != 3 )); then
+  echo "usage: op-shared-session-broker <tmux-session> <state-directory> <requests-variable>" >&2
+  exit 2
+fi
+
+session_name=$1
+state_directory=$2
+requests_variable=$3
+
+op=$(command -v op)
+
+install -d -m 700 "$state_directory"
+rm -rf "$state_directory"/broker.*
+broker_directory=$(mktemp -d "$state_directory/broker.XXXXXX")
+requests="$broker_directory/requests"
+mkfifo -m 600 "$requests"
+
+# Holding the FIFO open for writing as well keeps the loop from reading
+# end-of-file and keeps queued requests when a client closes its end.
+exec 3<>"$requests"
+
+tmux set-environment -t "=$session_name" "$requests_variable" "$requests"
+
+echo "This pane runs 1Password CLI commands for programs that have no terminal."
+echo "1Password authorizes this pane once and reuses that authorization for them."
+echo "Closing this pane ends that authorization."
+
+handle_request() {
+  local request_directory=$1
+  local -a records
+
+  echo "$BASHPID" > "$request_directory/handler-pid"
+  mapfile -d '' records < "$request_directory/request"
+  exec < "$request_directory/stdin" > "$request_directory/stdout" 2> "$request_directory/stderr" 3<&-
+
+  local working_directory=${records[0]}
+  local -i argument_count=${records[1]}
+  local -a arguments=("${records[@]:2:argument_count}")
+  local -a environment=("${records[@]:2+argument_count}")
+  local status=0
+
+  if cd "$working_directory"; then
+    # With these signals ignored, a terminal read from the background group
+    # fails instead of suspending `op`, so `op` reports an error to the caller.
+    env --ignore-environment --ignore-signal=TTIN --ignore-signal=TTOU -- \
+      "${environment[@]}" "$op" "${arguments[@]}" || status=$?
+  else
+    status=1
+  fi
+
+  echo "$status" > "$request_directory/status"
+}
+
+while IFS= read -r request_directory <&3; do
+  if [[ $request_directory == "$broker_directory"/request.* && -d $request_directory ]]; then
+    handle_request "$request_directory" &
+  fi
+done

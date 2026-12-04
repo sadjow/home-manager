@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+session_name="op-shared-session"
+state_directory="${XDG_STATE_HOME:-$HOME/.local/state}/op-shared-session"
+requests_variable="OP_SHARED_SESSION_REQUESTS"
+
+requests_fifo() {
+  local assignment
+  assignment=$(tmux show-environment -t "=$session_name" "$requests_variable" 2>/dev/null) || return 1
+  [[ $assignment == "$requests_variable="* ]] || return 1
+  printf '%s' "${assignment#*=}"
+}
+
+start_broker() {
+  local broker_command
+  broker_command=$(printf '%q ' \
+    "$(command -v op-shared-session-broker)" "$session_name" "$state_directory" "$requests_variable")
+  # A concurrent caller may create the session first; waiting for the FIFO covers both outcomes.
+  tmux new-session -d -s "$session_name" "$broker_command" 2>/dev/null || true
+}
+
+await_requests_fifo() {
+  local requests
+  for _ in {1..100}; do
+    if requests=$(requests_fifo) && [[ -p $requests ]]; then
+      printf '%s' "$requests"
+      return 0
+    fi
+    sleep 0.05
+  done
+  return 1
+}
+
+tmux has-session -t "=$session_name" 2>/dev/null || start_broker
+
+if ! requests=$(await_requests_fifo); then
+  echo "op-shared-session: the tmux session '$session_name' that runs 1Password CLI commands did not start. Check that tmux can create a session, then run this command again." >&2
+  exit 1
+fi
+
+request_directory=$(mktemp -d "$(dirname "$requests")/request.XXXXXX")
+mkfifo -m 600 "$request_directory"/{request,stdin,stdout,stderr}
+relay_pids=()
+
+# shellcheck disable=SC2329 # Reached through the EXIT trap.
+stop_unfinished_request() {
+  local handler_pid
+  if [[ ! -e $request_directory/status && -r $request_directory/handler-pid ]]; then
+    handler_pid=$(<"$request_directory/handler-pid")
+    /usr/bin/pkill -TERM -P "$handler_pid" || true
+    kill "$handler_pid" 2>/dev/null || true
+  fi
+}
+
+# shellcheck disable=SC2329 # Reached through the EXIT trap.
+cleanup() {
+  stop_unfinished_request
+  if (( ${#relay_pids[@]} > 0 )); then
+    kill "${relay_pids[@]}" 2>/dev/null || true
+  fi
+  rm -rf "$request_directory"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf '%s\n' "$request_directory" > "$requests"
+
+{
+  printf '%s\0' "$PWD" "$#" "$@"
+  # shellcheck disable=SC2154 # caller_path is set by the Nix wrapper before this script.
+  env --null "PATH=$caller_path"
+} > "$request_directory/request"
+
+# Opening the FIFO before duplicating standard input lets the broker proceed even when standard input is closed.
+{ cat; } > "$request_directory/stdin" <&0 &
+relay_pids+=($!)
+cat "$request_directory/stdout" &
+stdout_relay=$!
+cat "$request_directory/stderr" >&2 &
+stderr_relay=$!
+relay_pids+=("$stdout_relay" "$stderr_relay")
+
+wait "$stdout_relay" "$stderr_relay" || true
+
+if [[ ! -r $request_directory/status ]]; then
+  echo "op-shared-session: the tmux session '$session_name' stopped before the 1Password CLI command finished. Run the command again." >&2
+  exit 1
+fi
+
+exit "$(<"$request_directory/status")"
