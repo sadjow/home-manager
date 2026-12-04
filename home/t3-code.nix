@@ -1,9 +1,13 @@
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   claudeProfiles = import ./claude/profiles.nix;
   codexProfiles = import ./codex/profiles.nix;
   userData = ".t3/userdata";
+  # T3 Code starts the Antigravity runtime with this Gemini directory instead of
+  # ~/.gemini. Its name was observed to be the SHA-256 of "antigravity".
+  antigravityGeminiDirectory =
+    "${userData}/providers/antigravity/${builtins.hashString "sha256" "antigravity"}";
   organizations = {
     spireworks = {
       displayName = "Spireworks";
@@ -76,6 +80,12 @@ let
   };
 in
 {
+  # Started this way, the runtime neither discovers ~/.agents/skills nor resolves
+  # "~/" to the home directory, so the shared skills are declared by absolute path.
+  home.file."${antigravityGeminiDirectory}/config/skills.json".text = builtins.toJSON {
+    entries = [{ path = "${config.home.homeDirectory}/.agents/skills"; }];
+  };
+
   # T3 Code rewrites settings.json from its Settings UI and reloads it whenever
   # the file changes, so the declared providers merge into the writable runtime
   # file instead of replacing it with a store symlink.

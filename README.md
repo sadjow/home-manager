@@ -137,6 +137,15 @@ Antigravity desktop app, and downloads the version it supports into
 provider in the T3 Code Settings UI once to install that runtime and sign in with
 a Google account; T3 Code keeps the sign-in in its own profile.
 
+T3 Code starts that runtime with its own Gemini directory under
+`~/.t3/userdata/providers/antigravity` instead of `~/.gemini`. Started this way,
+the runtime does not discover `~/.agents/skills`, so `home/t3-code.nix` writes
+`config/skills.json` into that Gemini directory with `~/.agents/skills` as its one
+entry. Antigravity threads started in T3 Code after activation list every skill
+in `~/.agents/skills`, and a skill added there later is listed in the threads
+started after it without another activation. A built-in Antigravity command and
+a skill that share a name, such as `grill-me`, are both listed.
+
 ### Shared Codex daemon
 
 Home Manager installs `codex-daemon-reconcile`. Running it without arguments checks
@@ -181,6 +190,7 @@ into these discovery directories:
 | Codex | `~/.codex/skills` |
 | Claude Code | `~/.claude/skills` and each isolated profile's `skills` |
 | Cursor | `~/.cursor/skills` |
+| Antigravity in T3 Code | `~/.agents/skills`, declared in the provider's `config/skills.json` (see [T3 Code providers](#t3-code-providers)) |
 
 Each public skill has a symbolic link in every directory, resolving to the same
 pinned source in the Nix store. The destinations do not contain independent
