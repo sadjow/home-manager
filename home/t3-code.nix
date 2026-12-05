@@ -4,10 +4,6 @@ let
   claudeProfiles = import ./claude/profiles.nix;
   codexProfiles = import ./codex/profiles.nix;
   userData = ".t3/userdata";
-  # T3 Code starts the Antigravity runtime with this Gemini directory instead of
-  # ~/.gemini. Its name was observed to be the SHA-256 of "antigravity".
-  antigravityGeminiDirectory =
-    "${userData}/providers/antigravity/${builtins.hashString "sha256" "antigravity"}";
   organizations = {
     spireworks = {
       displayName = "Spireworks";
@@ -80,9 +76,12 @@ let
   };
 in
 {
-  # Started this way, the runtime neither discovers ~/.agents/skills nor resolves
-  # "~/" to the home directory, so the shared skills are declared by absolute path.
-  home.file."${antigravityGeminiDirectory}/config/skills.json".text = builtins.toJSON {
+  # T3 Code starts the Antigravity runtime with a private Gemini directory. At each
+  # start it links that directory's config/skills.json to this file and removes any
+  # other link it finds in that place, so the manifest is declared here. The runtime
+  # neither treats ~/.agents/skills as a user skill directory nor resolves "~/" to
+  # the home directory, so the shared skills are declared by absolute path.
+  home.file.".gemini/config/skills.json".text = builtins.toJSON {
     entries = [{ path = "${config.home.homeDirectory}/.agents/skills"; }];
   };
 

@@ -77,11 +77,11 @@ class T3CodeSettingsActivationTest(unittest.TestCase):
             self.assertEqual(json.loads(target.read_text())['providerInstances']['claudeAgent']
                              ['config']['launchArgs'], '--verbose')
 
-    def test_antigravity_gemini_directory_declares_the_shared_skills(self):
-        # The directory name is the one T3 Code passes to the runtime as --gemini-dir.
-        gemini_directory = ('.t3/userdata/providers/antigravity/'
-                            'ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32')
-        manifest = json.loads(self.config['skillsManifests'][f'{gemini_directory}/config/skills.json'])
+    def test_user_gemini_directory_declares_the_shared_skills(self):
+        # T3 Code links this file into the private Gemini directory of its Antigravity
+        # runtime at each start and removes any other link it finds in that place.
+        self.assertEqual(list(self.config['skillsManifests']), ['.gemini/config/skills.json'])
+        manifest = json.loads(self.config['skillsManifests']['.gemini/config/skills.json'])
         self.assertEqual(manifest, {'entries': [{'path': f"{self.config['homeDirectory']}/.agents/skills"}]})
 
 
