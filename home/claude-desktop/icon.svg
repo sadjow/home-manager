@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024">
+  <defs>
+    <text id="initials" x="512" y="512" dy="0.35em" text-anchor="middle" font-family="Montserrat" font-weight="900" font-size="@fontSize@">@initials@</text>
+    <rect id="tile" x="100" y="100" width="824" height="824" rx="185"/>
+    <g id="facets">
+      <polygon points="100,100 218,100 214,222" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="100,100 214,222 100,218" fill="#000" fill-opacity="0.15"/>
+      <polygon points="218,100 335,100 214,222" fill="#000" fill-opacity="0.15"/>
+      <polygon points="335,100 369,215 214,222" fill="#000" fill-opacity="0.03"/>
+      <polygon points="335,100 453,100 454,225" fill="#000" fill-opacity="0.09"/>
+      <polygon points="335,100 454,225 369,215" fill="#fff" fill-opacity="0.32"/>
+      <polygon points="453,100 571,100 454,225" fill="#000" fill-opacity="0.08"/>
+      <polygon points="571,100 546,219 454,225" fill="#fff" fill-opacity="0.26"/>
+      <polygon points="571,100 689,100 699,241" fill="#000" fill-opacity="0.04"/>
+      <polygon points="571,100 699,241 546,219" fill="#fff" fill-opacity="0.24"/>
+      <polygon points="689,100 806,100 699,241" fill="#000" fill-opacity="0.16"/>
+      <polygon points="806,100 774,202 699,241" fill="#fff" fill-opacity="0.33"/>
+      <polygon points="806,100 924,100 924,218" fill="#000" fill-opacity="0.1"/>
+      <polygon points="806,100 924,218 774,202" fill="#fff" fill-opacity="0.19"/>
+      <polygon points="100,218 214,222 185,360" fill="#000" fill-opacity="0.08"/>
+      <polygon points="100,218 185,360 100,335" fill="#000" fill-opacity="0.17"/>
+      <polygon points="214,222 369,215 351,299" fill="#fff" fill-opacity="0.06"/>
+      <polygon points="214,222 351,299 185,360" fill="#000" fill-opacity="0.1"/>
+      <polygon points="369,215 454,225 351,299" fill="#000" fill-opacity="0.05"/>
+      <polygon points="454,225 492,373 351,299" fill="#000" fill-opacity="0.02"/>
+      <polygon points="454,225 546,219 492,373" fill="#000" fill-opacity="0.01"/>
+      <polygon points="546,219 583,345 492,373" fill="#fff" fill-opacity="0.05"/>
+      <polygon points="546,219 699,241 583,345" fill="#000" fill-opacity="0.13"/>
+      <polygon points="699,241 661,297 583,345" fill="#000" fill-opacity="0.14"/>
+      <polygon points="699,241 774,202 661,297" fill="#fff" fill-opacity="0.22"/>
+      <polygon points="774,202 809,300 661,297" fill="#000" fill-opacity="0.1"/>
+      <polygon points="774,202 924,218 924,335" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="774,202 924,335 809,300" fill="#fff" fill-opacity="0.3"/>
+      <polygon points="100,335 185,360 193,432" fill="#fff" fill-opacity="0.31"/>
+      <polygon points="100,335 193,432 100,453" fill="#fff" fill-opacity="0.26"/>
+      <polygon points="185,360 351,299 193,432" fill="#000" fill-opacity="0.03"/>
+      <polygon points="351,299 298,450 193,432" fill="#000" fill-opacity="0.16"/>
+      <polygon points="351,299 492,373 448,481" fill="#fff" fill-opacity="0.31"/>
+      <polygon points="351,299 448,481 298,450" fill="#000" fill-opacity="0.1"/>
+      <polygon points="492,373 583,345 448,481" fill="#000" fill-opacity="0.1"/>
+      <polygon points="583,345 572,464 448,481" fill="#fff" fill-opacity="0.22"/>
+      <polygon points="583,345 661,297 572,464" fill="#000" fill-opacity="0.08"/>
+      <polygon points="661,297 689,466 572,464" fill="#000" fill-opacity="0.13"/>
+      <polygon points="661,297 809,300 689,466" fill="#000" fill-opacity="0.17"/>
+      <polygon points="809,300 803,435 689,466" fill="#000" fill-opacity="0.11"/>
+      <polygon points="809,300 924,335 803,435" fill="#fff" fill-opacity="0.24"/>
+      <polygon points="924,335 924,453 803,435" fill="#fff" fill-opacity="0.08"/>
+      <polygon points="100,453 193,432 258,611" fill="#fff" fill-opacity="0.28"/>
+      <polygon points="100,453 258,611 100,571" fill="#000" fill-opacity="0.12"/>
+      <polygon points="193,432 298,450 363,587" fill="#000" fill-opacity="0.09"/>
+      <polygon points="193,432 363,587 258,611" fill="#000" fill-opacity="0.02"/>
+      <polygon points="298,450 448,481 438,549" fill="#000" fill-opacity="0.13"/>
+      <polygon points="298,450 438,549 363,587" fill="#000" fill-opacity="0.05"/>
+      <polygon points="448,481 572,464 438,549" fill="#000" fill-opacity="0.15"/>
+      <polygon points="572,464 554,536 438,549" fill="#000" fill-opacity="0.06"/>
+      <polygon points="572,464 689,466 554,536" fill="#fff" fill-opacity="0.33"/>
+      <polygon points="689,466 710,563 554,536" fill="#fff" fill-opacity="0.11"/>
+      <polygon points="689,466 803,435 710,563" fill="#fff" fill-opacity="0.06"/>
+      <polygon points="803,435 834,562 710,563" fill="#000" fill-opacity="0.14"/>
+      <polygon points="803,435 924,453 924,571" fill="#000" fill-opacity="0.19"/>
+      <polygon points="803,435 924,571 834,562" fill="#fff" fill-opacity="0.28"/>
+      <polygon points="100,571 258,611 100,689" fill="#fff" fill-opacity="0.31"/>
+      <polygon points="258,611 254,716 100,689" fill="#000" fill-opacity="0.19"/>
+      <polygon points="258,611 363,587 254,716" fill="#000" fill-opacity="0.01"/>
+      <polygon points="363,587 295,665 254,716" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="363,587 438,549 486,686" fill="#fff" fill-opacity="0.34"/>
+      <polygon points="363,587 486,686 295,665" fill="#000" fill-opacity="0.17"/>
+      <polygon points="438,549 554,536 486,686" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="554,536 609,680 486,686" fill="#fff" fill-opacity="0.27"/>
+      <polygon points="554,536 710,563 609,680" fill="#fff" fill-opacity="0.14"/>
+      <polygon points="710,563 654,699 609,680" fill="#fff" fill-opacity="0.2"/>
+      <polygon points="710,563 834,562 654,699" fill="#000" fill-opacity="0.06"/>
+      <polygon points="834,562 829,670 654,699" fill="#fff" fill-opacity="0.13"/>
+      <polygon points="834,562 924,571 829,670" fill="#fff" fill-opacity="0.25"/>
+      <polygon points="924,571 924,689 829,670" fill="#000" fill-opacity="0.03"/>
+      <polygon points="100,689 254,716 100,806" fill="#fff" fill-opacity="0.25"/>
+      <polygon points="254,716 185,793 100,806" fill="#fff" fill-opacity="0.05"/>
+      <polygon points="254,716 295,665 185,793" fill="#000" fill-opacity="0.05"/>
+      <polygon points="295,665 373,827 185,793" fill="#fff" fill-opacity="0.06"/>
+      <polygon points="295,665 486,686 373,827" fill="#000" fill-opacity="0.17"/>
+      <polygon points="486,686 423,786 373,827" fill="#fff" fill-opacity="0.09"/>
+      <polygon points="486,686 609,680 423,786" fill="#fff" fill-opacity="0.26"/>
+      <polygon points="609,680 539,771 423,786" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="609,680 654,699 712,780" fill="#fff" fill-opacity="0.16"/>
+      <polygon points="609,680 712,780 539,771" fill="#fff" fill-opacity="0.06"/>
+      <polygon points="654,699 829,670 811,802" fill="#fff" fill-opacity="0.23"/>
+      <polygon points="654,699 811,802 712,780" fill="#000" fill-opacity="0.17"/>
+      <polygon points="829,670 924,689 811,802" fill="#000" fill-opacity="0.19"/>
+      <polygon points="924,689 924,806 811,802" fill="#fff" fill-opacity="0.07"/>
+      <polygon points="100,806 185,793 218,924" fill="#000" fill-opacity="0.11"/>
+      <polygon points="100,806 218,924 100,924" fill="#fff" fill-opacity="0.13"/>
+      <polygon points="185,793 373,827 335,924" fill="#fff" fill-opacity="0.08"/>
+      <polygon points="185,793 335,924 218,924" fill="#fff" fill-opacity="0.29"/>
+      <polygon points="373,827 423,786 453,924" fill="#000" fill-opacity="0.2"/>
+      <polygon points="373,827 453,924 335,924" fill="#000" fill-opacity="0.08"/>
+      <polygon points="423,786 539,771 453,924" fill="#000" fill-opacity="0.12"/>
+      <polygon points="539,771 571,924 453,924" fill="#000" fill-opacity="0.13"/>
+      <polygon points="539,771 712,780 571,924" fill="#fff" fill-opacity="0.11"/>
+      <polygon points="712,780 689,924 571,924" fill="#000" fill-opacity="0.02"/>
+      <polygon points="712,780 811,802 689,924" fill="#000" fill-opacity="0.07"/>
+      <polygon points="811,802 806,924 689,924" fill="#fff" fill-opacity="0.11"/>
+      <polygon points="811,802 924,806 924,924" fill="#000" fill-opacity="0.03"/>
+      <polygon points="811,802 924,924 806,924" fill="#fff" fill-opacity="0.21"/>
+    </g>
+    <clipPath id="insideTile"><use xlink:href="#tile"/></clipPath>
+    <mask id="insideInitials"><use xlink:href="#initials" fill="#fff"/></mask>
+    <linearGradient id="tileShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#23252d"/>
+      <stop offset="1" stop-color="#0d0e12"/>
+    </linearGradient>
+    <linearGradient id="towardTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.2" stop-color="#fff"/>
+      <stop offset="0.55" stop-color="#000"/>
+    </linearGradient>
+    <linearGradient id="towardBottom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.45" stop-color="#000"/>
+      <stop offset="0.8" stop-color="#fff"/>
+    </linearGradient>
+    <mask id="upperHalf"><rect width="1024" height="1024" fill="url(#towardTop)"/></mask>
+    <mask id="lowerHalf"><rect width="1024" height="1024" fill="url(#towardBottom)"/></mask>
+    <filter id="cooler"><feColorMatrix type="hueRotate" values="-32"/></filter>
+    <filter id="warmer"><feColorMatrix type="hueRotate" values="28"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="38"/></filter>
+    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <use xlink:href="#tile" y="12" fill="#000" fill-opacity="0.35" filter="url(#tileShadow)"/>
+  <use xlink:href="#tile" fill="url(#tileShade)"/>
+  <g clip-path="url(#insideTile)">
+    <use xlink:href="#facets" opacity="0.12"/>
+    <use xlink:href="#initials" fill="@accentColor@" fill-opacity="0.55" filter="url(#glow)"/>
+  </g>
+  <g mask="url(#insideInitials)">
+    <rect width="1024" height="1024" fill="@accentColor@"/>
+    <g mask="url(#upperHalf)"><rect width="1024" height="1024" fill="@accentColor@" filter="url(#cooler)"/></g>
+    <g mask="url(#lowerHalf)"><rect width="1024" height="1024" fill="@accentColor@" filter="url(#warmer)"/></g>
+    <use xlink:href="#facets"/>
+  </g>
+</svg>

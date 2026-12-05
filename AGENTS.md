@@ -32,6 +32,8 @@ nix-collect-garbage -d                           # garbage collection
 - `home/one-password.nix`: 1Password CLI and `op-shared-session`, which takes `op` arguments and runs `op` in the tmux session `op-shared-session` (`scripts/op-shared-session` and `scripts/op-shared-session-broker`), so that commands started without a terminal reuse one desktop-app authorization; the launchd agent `org.nix-community.home.op-shared-session` starts that session on its own tmux server, so that macOS attributes `op` to no application and does not ask to access data from other apps
 - `home/agent-skills.nix`: public skill installation and private checkout links (workflow in `README.md`, Agent skills section)
 - `home/claude-code.nix` and `home/claude/`: authored Claude Code configuration (`docs/CLAUDE_CODE_INTEGRATION.md`, ownership boundary in `home/claude/README.md`)
+- `home/claude-desktop.nix` and `home/claude-desktop/icon.svg`: launcher apps, their icons, and commands that start Claude Desktop with a separate data folder for each isolated Claude Code profile (`README.md`, Claude Desktop accounts section)
+- `home/organizations.nix`: organization display names and accent colors shared by `home/t3-code.nix` and `home/claude-desktop.nix`
 - `home/codex.nix` and `home/codex/profiles.nix`: Codex defaults and isolated profiles
 - `home/t3-code.nix`: T3 Code provider instances reconciled into `~/.t3/userdata/settings.json` (`README.md`, T3 Code providers section)
 - `.agents/skills/`: skills for this repository only, discovered there by Codex and through the links in `.claude/skills/` by Claude Code

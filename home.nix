@@ -47,6 +47,7 @@ in {
     ./home/agent-mcp.nix
     ./home/browser-harness.nix
     ./home/claude-code.nix
+    ./home/claude-desktop.nix
     ./home/codex.nix
     ./home/t3-code.nix
     ./home/ollama.nix
@@ -175,6 +176,11 @@ in {
     "${pkgs.direnv}/bin"
     "$HOME/.pub-cache/bin"  # Dart pub global packages (fvm, etc.)
   ];
+
+  # Spotlight indexes copied apps and skips the links into the Nix store that this
+  # state version installs by default.
+  targets.darwin.copyApps.enable = true;
+  targets.darwin.linkApps.enable = false;
 
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;

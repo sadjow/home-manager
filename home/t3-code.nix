@@ -3,17 +3,8 @@
 let
   claudeProfiles = import ./claude/profiles.nix;
   codexProfiles = import ./codex/profiles.nix;
+  organizations = import ./organizations.nix;
   userData = ".t3/userdata";
-  organizations = {
-    spireworks = {
-      displayName = "Spireworks";
-      accentColor = "#7c3aed";
-    };
-    stackbuilders = {
-      displayName = "Stack Builders";
-      accentColor = "#ea580c";
-    };
-  };
   # Isolated profiles run through their wrapper command, and homePath points the
   # driver at the same config directory the wrapper exports.
   profileInstance = { driver, profiles, profile, organization }: organization // {
