@@ -5,7 +5,7 @@ let
   claudeExtensionEditors = [ "Code" "Cursor" "Windsurf" ];
   # Claude Code never prunes its per-session debug logs, so the wrapper does.
   debugLogRetentionDays = 14;
-  jsoncParser = pkgs.callPackage ../pkgs/jsonc-parser.nix { };
+  setEditorSetting = import ./editor-setting.nix { inherit pkgs lib; };
   profiles = import ./claude/profiles.nix;
   configDirectories = [ profiles.default ] ++ lib.attrValues profiles.isolated;
   authoredFiles = directory: {
@@ -56,11 +56,11 @@ in
   );
 
   home.activation.claudeEditorBypassPermissions = lib.hm.dag.entryAfter ["writeBoundary"] (
-    lib.concatMapStringsSep "\n" (editor: ''
-      run env JSONC_PARSER=${jsoncParser} ${pkgs.nodejs}/bin/node ${../scripts/set-jsonc-setting.js} \
-        "$HOME/Library/Application Support/${editor}/User/settings.json" \
-        claudeCode.allowDangerouslySkipPermissions true
-    '') claudeExtensionEditors
+    lib.concatMapStringsSep "\n" (editor: setEditorSetting {
+      inherit editor;
+      key = "claudeCode.allowDangerouslySkipPermissions";
+      value = true;
+    }) claudeExtensionEditors
   );
 
   # Create stable claude binary paths to prevent permission resets

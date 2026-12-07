@@ -63,8 +63,9 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   ├── codex/             # Codex profiles shared with T3 Code
 │   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
 │   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
+│   ├── editor-setting.nix # Activation command that sets one user setting of a VS Code family editor
 │   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
-│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications
+│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications; Rex as the editors' external terminal
 │   ├── t3-code.nix        # T3 Code provider instances
 │   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
 ├── docs/
@@ -282,6 +283,41 @@ Limits:
 To add a launcher app for another account, add the account's profile to
 `home/codex/profiles.nix` under the name `codex-<organization>` and the
 organization's display name and accent color to `home/organizations.nix`.
+
+## Rex terminal
+
+Rex is installed by hand in `/Applications/Rex.app`, because Rex updates
+itself. `home/rex.nix` links the `rex` command into `~/.local/bin`, and it
+keeps Rex's own directory first on `PATH` in shells that Rex opens.
+
+`home/rex.nix` also makes Rex the external terminal of Visual Studio Code and
+Cursor. Each activation sets `terminal.external.osxExec` to
+`/Applications/Rex.app` in the user `settings.json` of both editors, in the way
+that `docs/CLAUDE_CODE_INTEGRATION.md` describes for
+`claudeCode.allowDangerouslySkipPermissions`. Changing the setting in an editor
+lasts until the next activation.
+
+With that setting, the editor commands "Open New External Terminal" and "Open
+in External Terminal" run `open -a /Applications/Rex.app <folder>`. This was
+read in the code of Visual Studio Code 1.148.0 and Cursor 3.29.15. Run by hand
+while Rex 1.0.0 was running, that `open` command made Rex open a new tab in the
+folder, in a session that was already open.
+
+Limits:
+
+- A debug configuration with `"console": "externalTerminal"` does not start in
+  these editors while the setting names Rex. The editors' code runs a program
+  in an external terminal only for Terminal and iTerm, and in Visual Studio
+  Code also for Ghostty, and reports "'/Applications/Rex.app' not supported"
+  for any other app. This limit was read in the code and not tested.
+- macOS has no single setting that selects a default terminal, and Rex 1.0.0
+  opens folders only. Files such as `.command` files and shell scripts
+  therefore still open in the app that macOS assigns to them, which is Terminal
+  unless that assignment was changed.
+
+To give another VS Code family editor the same setting, add the name of its
+folder in `~/Library/Application Support` to `externalTerminalEditors` in
+`home/rex.nix`.
 
 ## Agent skills
 

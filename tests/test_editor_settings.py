@@ -14,11 +14,14 @@ class JsoncSettingTest(unittest.TestCase):
         self.settings = Path(self.temporary.name) / 'User/settings.json'
         self.backup = self.settings.with_name('settings.json.home-manager-backup')
 
-    def enable(self):
+    def set_setting(self, key, encoded_value):
         return subprocess.run(
-            ['node', 'scripts/set-jsonc-setting.js', str(self.settings), KEY, 'true'],
+            ['node', 'scripts/set-jsonc-setting.js', str(self.settings), key, encoded_value],
             capture_output=True, text=True,
         )
+
+    def enable(self):
+        return self.set_setting(KEY, 'true')
 
     def write(self, text):
         self.settings.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +49,13 @@ class JsoncSettingTest(unittest.TestCase):
         self.assertEqual(self.enable().returncode, 0)
         self.assertEqual(self.settings.read_text(), original)
         self.assertFalse(self.backup.exists())
+
+    def test_replaces_a_text_setting(self):
+        self.write('{\n  "terminal.external.osxExec": "iTerm.app",\n  "c": 2\n}\n')
+        result = self.set_setting('terminal.external.osxExec', '"/Applications/Rex.app"')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.settings.read_text(),
+                         '{\n  "terminal.external.osxExec": "/Applications/Rex.app",\n  "c": 2\n}\n')
 
     def test_creates_missing_settings(self):
         self.assertEqual(self.enable().returncode, 0)

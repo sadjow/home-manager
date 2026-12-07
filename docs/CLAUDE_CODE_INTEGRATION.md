@@ -43,7 +43,7 @@ which the CLI records once the warning dialog is accepted, stays in the runtime 
 The VS Code, Cursor, and Windsurf extensions launch their own bundled binary and read
 `claudeCode.allowDangerouslySkipPermissions` from the editor's user settings instead.
 Each activation sets it to `true` in those `settings.json` files through
-`scripts/set-jsonc-setting.js`, which uses the pinned `jsonc-parser` from
+`home/editor-setting.nix` and `scripts/set-jsonc-setting.js`, which uses the pinned `jsonc-parser` from
 `pkgs/jsonc-parser.nix` so comments, trailing commas, and layout survive. A file that
 already has the value is left untouched; otherwise the previous contents are saved with
 the suffix `.home-manager-backup`. Turning the setting off in an editor lasts until the

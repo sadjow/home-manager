@@ -1,7 +1,9 @@
-{ config, lib, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   rexApp = "/Applications/Rex.app";
+  setEditorSetting = import ./editor-setting.nix { inherit pkgs lib; };
+  externalTerminalEditors = [ "Code" "Cursor" ];
 
   # Rex puts the directory of its server's `rex` first on PATH, and the shell
   # startup files then rebuild PATH without that directory.
@@ -18,4 +20,14 @@ in {
   # instead of a copy in the Nix store.
   home.file.".local/bin/rex".source = config.lib.file.mkOutOfStoreSymlink
     "${rexApp}/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
+
+  # These editors start their external terminal with `open -a`, and Rex opens a
+  # folder that it receives that way in a new tab.
+  home.activation.rexExternalTerminal = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    lib.concatMapStringsSep "\n" (editor: setEditorSetting {
+      inherit editor;
+      key = "terminal.external.osxExec";
+      value = rexApp;
+    }) externalTerminalEditors
+  );
 }
