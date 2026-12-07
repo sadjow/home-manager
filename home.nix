@@ -48,6 +48,7 @@ in {
     ./home/browser-harness.nix
     ./home/claude-code.nix
     ./home/claude-desktop.nix
+    ./home/chatgpt-desktop.nix
     ./home/codex.nix
     ./home/t3-code.nix
     ./home/ollama.nix

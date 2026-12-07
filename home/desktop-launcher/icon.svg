@@ -105,8 +105,8 @@
     <clipPath id="insideTile"><use xlink:href="#tile"/></clipPath>
     <mask id="insideInitials"><use xlink:href="#initials" fill="#fff"/></mask>
     <linearGradient id="tileShade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#23252d"/>
-      <stop offset="1" stop-color="#0d0e12"/>
+      <stop offset="0" stop-color="@tileTop@"/>
+      <stop offset="1" stop-color="@tileBottom@"/>
     </linearGradient>
     <linearGradient id="towardTop" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0.2" stop-color="#fff"/>

@@ -58,11 +58,12 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   │   └── default.nix    # User Nix settings
 │   ├── agent-skills.nix   # Pinned public skills and local private links
 │   ├── claude-code.nix    # Claude Code integration
-│   ├── claude-desktop/    # Icon template for the Claude Desktop launcher apps
+│   ├── chatgpt-desktop.nix # ChatGPT desktop launcher apps, one per account
 │   ├── claude-desktop.nix # Claude Desktop launcher apps, one per account
 │   ├── codex/             # Codex profiles shared with T3 Code
 │   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
-│   ├── organizations.nix  # Organization names and colors shared by T3 Code and Claude Desktop
+│   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
+│   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
 │   ├── t3-code.nix        # T3 Code provider instances
 │   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
 ├── docs/
@@ -211,9 +212,9 @@ that are links into the Nix store.
 
 Each launcher app has its own icon: the initials of the organization's display
 name, such as "S" or "SB", in the organization's accent color on a dark tile.
-The icon is drawn from `home/claude-desktop/icon.svg` with the display name and
-the accent color in `home/organizations.nix`. `/Applications/Claude.app` keeps
-the Claude icon.
+The icon is drawn from `home/desktop-launcher/icon.svg` with the display name
+and the accent color in `home/organizations.nix`. `/Applications/Claude.app`
+keeps the Claude icon.
 
 Each launcher app also sets `CLAUDE_CONFIG_DIR` to the profile's config
 directory, such as `~/.claude-spireworks`. The Claude Code process that Claude
@@ -237,6 +238,48 @@ Limits:
 
 To add a launcher app for another account, add the account's profile to
 `home/claude/profiles.nix` under the name `claude-<organization>` and the
+organization's display name and accent color to `home/organizations.nix`.
+
+## ChatGPT desktop accounts
+
+`home/chatgpt-desktop.nix` installs one launcher app for each isolated profile
+in `home/codex/profiles.nix`: "ChatGPT Spireworks", in
+`~/Applications/Home Manager Apps`. The launcher app starts the ChatGPT desktop
+app installed at `/Applications/ChatGPT.app` as a separate instance whose data
+folder is `~/Library/Application Support/ChatGPT-<organization>`. The launcher
+app also sets `CODEX_HOME` to the profile's Codex home, such as
+`~/.codex-spireworks`, so the instance and the command `codex-spireworks` use
+the same Codex home. Opening `/Applications/ChatGPT.app` itself still uses the
+default data folder and `~/.codex`. The command `chatgpt-desktop-spireworks`
+opens the same launcher app.
+
+The launcher app is built by `home/desktop-launcher`, as the Claude Desktop
+launcher apps are, so the statements in the previous section about the
+installed version, the copy into `~/Applications/Home Manager Apps`, and the
+icon also hold for it. Its icon has a light tile, and the Claude Desktop
+launcher app icons have a dark tile.
+
+These results come from tests with ChatGPT 26.1123.101703:
+
+- An instance that was started with an empty data folder and an empty Codex
+  home ran while the instance of `/Applications/ChatGPT.app` kept running, and
+  the new instance reported that it was not signed in.
+- The instance that the launcher app starts receives `CODEX_HOME`.
+- Opening the launcher app while its instance is running starts no second
+  instance.
+
+Limits:
+
+- The launcher app relies on the Chromium switch `--user-data-dir` and on the
+  variable `CODEX_HOME`, not on a ChatGPT feature for several accounts, so a
+  ChatGPT update can change this behavior.
+- In the Dock and the app switcher, every running instance shows the name
+  "ChatGPT" and the ChatGPT icon.
+- The login keychain holds items named "Codex MCP Credentials". Whether each
+  instance keeps its own sign-ins to MCP servers was not tested.
+
+To add a launcher app for another account, add the account's profile to
+`home/codex/profiles.nix` under the name `codex-<organization>` and the
 organization's display name and accent color to `home/organizations.nix`.
 
 ## Agent skills
