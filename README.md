@@ -64,6 +64,7 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
 │   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
 │   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
+│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications
 │   ├── t3-code.nix        # T3 Code provider instances
 │   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
 ├── docs/

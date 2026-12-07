@@ -30,6 +30,7 @@ nix-collect-garbage -d                           # garbage collection
 - `home/shell.nix`: zsh with asdf-vm and global direnv hooks for login and interactive shells (`docs/DIRENV_INTEGRATION.md`)
 - `home/ssh.nix`: SSH client defaults written to `~/.ssh/config`; host entries stay in the unmanaged `~/.ssh/config.local`
 - `home/one-password.nix`: 1Password CLI and `op-shared-session`, which takes `op` arguments and runs `op` in the tmux session `op-shared-session` (`scripts/op-shared-session` and `scripts/op-shared-session-broker`), so that commands started without a terminal reuse one desktop-app authorization; the launchd agent `org.nix-community.home.op-shared-session` starts that session on its own tmux server, so that macOS attributes `op` to no application and does not ask to access data from other apps
+- `home/rex.nix`: the `rex` command for the Rex terminal, which is installed by hand in `/Applications/Rex.app` because it updates itself; the module links the command into `~/.local/bin` and keeps Rex's own directory first on `PATH` in shells that Rex opens
 - `home/agent-skills.nix`: public skill installation and private checkout links (workflow in `README.md`, Agent skills section)
 - `home/claude-code.nix` and `home/claude/`: authored Claude Code configuration (`docs/CLAUDE_CODE_INTEGRATION.md`, ownership boundary in `home/claude/README.md`)
 - `home/claude-desktop.nix`: launcher apps and commands that start Claude Desktop with a separate data folder for each isolated Claude Code profile (`README.md`, Claude Desktop accounts section)

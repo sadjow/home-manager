@@ -59,6 +59,7 @@ in {
     ./home/ssh.nix
     ./home/cursor.nix
     ./home/one-password.nix
+    ./home/rex.nix
   ];
 
   # The home.packages option allows you to install Nix packages into your
