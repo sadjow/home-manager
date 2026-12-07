@@ -143,6 +143,20 @@
             bash scripts/check-claude-agents
             touch "$out"
           '';
+
+          claude-wrapper = pkgs.runCommand "claude-wrapper-check" { } ''
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME"
+            ${self.homeConfigurations.sadjow.config.home.activation.claudeStableLink.data}
+
+            usage=$("$HOME/.local/bin/claude" mcp --help)
+            if [[ "$usage" != "Usage: claude mcp "* ]]; then
+              echo "The claude wrapper did not pass its first argument to Claude Code as the subcommand:" >&2
+              echo "$usage" >&2
+              exit 1
+            fi
+            touch "$out"
+          '';
         });
 
       homeConfigurations."sadjow" = home-manager.lib.homeManagerConfiguration {

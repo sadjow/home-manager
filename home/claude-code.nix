@@ -74,11 +74,13 @@ in
 
     # The wrapper keeps skip-permissions selectable and records every session's
     # debug log under the active profile's debug directory for later diagnosis.
+    # `--debug` takes an optional filter, so another option follows it; as the
+    # last option it would take the caller's first argument as that filter.
     cat > $HOME/.local/bin/claude <<'WRAPPER'
 #!/usr/bin/env bash
 find "''${CLAUDE_CONFIG_DIR:-$HOME/.claude}/debug" -name '*.txt' -type f \
   -mtime +${toString debugLogRetentionDays} -delete 2>/dev/null
-exec ${pkgs.claude-code}/bin/claude --allow-dangerously-skip-permissions --debug "$@"
+exec ${pkgs.claude-code}/bin/claude --debug --allow-dangerously-skip-permissions "$@"
 WRAPPER
     chmod +x $HOME/.local/bin/claude
 

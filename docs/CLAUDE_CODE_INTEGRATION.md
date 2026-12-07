@@ -52,7 +52,10 @@ next switch.
 ## Debug Logs
 
 Claude Code offers no settings key or environment variable that turns debug logging on,
-so the wrapper passes `--debug`. Each session then writes
+so the wrapper passes `--debug`. That option takes an optional filter, so the wrapper puts
+another option after it; as the last option, `--debug` would take the caller's first
+argument, a subcommand or a first message, as its filter. The `claude-wrapper` check,
+which runs in `nix flake check`, runs the wrapper with a subcommand. Each session writes
 `<config dir>/debug/<session-id>.txt` silently: nothing changes on screen or on stderr,
 and isolated profiles log under their own `CLAUDE_CONFIG_DIR`. When a session misbehaves,
 for example with repeated `Waiting for API response` retries, the newest file holds the
