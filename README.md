@@ -65,7 +65,7 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
 │   ├── editor-setting.nix # Activation command that sets one user setting of a VS Code family editor
 │   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
-│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications; Rex as the editors' external terminal
+│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications; Rex as the editors' external terminal; Rex for Agents in every agent profile
 │   ├── t3-code.nix        # T3 Code provider instances
 │   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
 ├── docs/
@@ -337,6 +337,49 @@ Limits:
 To give another VS Code family editor the same setting, add the name of its
 folder in `~/Library/Application Support` to `externalTerminalEditors` in
 `home/rex.nix`.
+
+### Rex for Agents
+
+[Rex for Agents](https://www.superlogical.com/rex/docs/automate/agent-skill)
+gives a coding agent two things: the `rex` skill, which points the agent to the
+guide for the `rex` commands, and a hook that tells the agent, at the start of
+each session, that it runs in Rex and in which session and terminal.
+`rex skill setup` installs both into one configuration directory for each
+agent: the directory that `CLAUDE_CONFIG_DIR` names for Claude Code, and the
+directory that `CODEX_HOME` names for Codex.
+
+Each activation therefore runs `rex skill setup` once for every Claude Code
+profile in `home/claude/profiles.nix` and once for every Codex profile in
+`home/codex/profiles.nix`, the default profiles included. A profile that is
+added to one of these files is set up by the next activation. A run that finds
+the skill and the hook already current changes no file. When Rex is not
+installed in `/Applications/Rex.app`, the activation prints a warning and sets
+up no profile.
+
+| Agent | Skill | Hook |
+| --- | --- | --- |
+| Claude Code | `skills/rex` in the profile's directory | `SessionStart` in the profile's `settings.json` |
+| Codex | `~/.agents/skills/rex`, which every Codex profile reads | `SessionStart` in the profile's `hooks.json` |
+
+- **Approval.** Codex skips a new or changed hook until it is approved with
+  `/hooks`, once in each Codex profile. Claude Code runs the hook only in a
+  folder that is trusted.
+- **Session naming.** The activation does not pass `--session-naming`, so each
+  profile keeps the choice that it was set up with, and a first setup leaves
+  session naming off. To turn session naming on for one profile, run
+  `rex skill setup --agent <agent> --session-naming` once with the profile's
+  variable set.
+- **Claude Code settings.** The hook is stored in the writable `settings.json`
+  that `home/claude/README.md` describes. The settings reconciliation keeps
+  the hook, because `home/claude/settings.json` declares no `SessionStart`
+  hooks. The setup runs after the reconciliation, so the hook would also be
+  added again if the repository settings declared that list later.
+
+To read what is installed in one profile, set the profile's variables:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-spireworks CODEX_HOME=~/.codex-spireworks rex skill status
+```
 
 ## Agent skills
 
