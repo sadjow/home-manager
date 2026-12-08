@@ -38,7 +38,7 @@ nix-collect-garbage -d                           # garbage collection
 - `home/editor-setting.nix`: the activation command, shared by `home/claude-code.nix` and `home/rex.nix`, that sets one key in the user `settings.json` of a VS Code family editor through `scripts/set-jsonc-setting.js`
 - `home/desktop-launcher/`: the launcher app builder and icon template that `home/claude-desktop.nix` and `home/chatgpt-desktop.nix` share
 - `home/organizations.nix`: organization display names and accent colors shared by `home/t3-code.nix` and the desktop launcher apps
-- `home/codex.nix` and `home/codex/profiles.nix`: Codex defaults and isolated profiles
+- `home/codex.nix`, `home/codex/profiles.nix`, and `home/codex/launcher.nix`: Codex defaults, isolated profiles, and the launcher that starts `codex` and each profile command with the start folder trusted (`README.md`, Codex permissions section)
 - `home/t3-code.nix`: T3 Code provider instances reconciled into `~/.t3/userdata/settings.json` (`README.md`, T3 Code providers section)
 - `.agents/skills/`: skills for this repository only, discovered there by Codex and through the links in `.claude/skills/` by Claude Code
 

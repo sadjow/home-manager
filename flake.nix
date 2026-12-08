@@ -144,6 +144,42 @@
             touch "$out"
           '';
 
+          codex-launcher =
+            let
+              launcher = import ./home/codex/launcher.nix { inherit pkgs; inherit (pkgs) lib; };
+              printsArguments = pkgs.writeShellScriptBin "codex" ''
+                printf '%s\n' "$@"
+              '';
+              launch = pkgs.lib.getExe (launcher {
+                command = "codex";
+                codex = printsArguments;
+                options = [ "-c" ''profile_option="kept"'' ];
+              });
+            in
+            pkgs.runCommand "codex-launcher-check" {
+              nativeBuildInputs = [ pkgs.git pkgs.python3 ];
+            } ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME" repository/nested 'outside "quoted" \folder'
+              git -C repository init --quiet
+              git -C repository -c user.name=check -c user.email=check@example.invalid \
+                commit --quiet --allow-empty --message "chore: start the repository"
+              git -C repository worktree add --quiet ../linked
+              mkdir linked/nested
+              check="python3 ${./tests/check_codex_launcher_arguments.py}"
+
+              (cd repository/nested && ${launch} resume --last) > in-repository
+              $check in-repository --trusted "$(cd repository && pwd -P)" -- resume --last
+
+              (cd linked/nested && ${launch}) > in-linked-worktree
+              $check in-linked-worktree \
+                --trusted "$(cd linked && pwd -P)" --trusted "$(cd repository && pwd -P)"
+
+              (cd 'outside "quoted" \folder' && ${launch}) > outside-repository
+              $check outside-repository --trusted "$(cd 'outside "quoted" \folder' && pwd -P)"
+              touch "$out"
+            '';
+
           claude-wrapper = pkgs.runCommand "claude-wrapper-check" { } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"

@@ -114,6 +114,25 @@ Existing task overrides and the isolated `codex-spireworks` profile are unchange
 
 See [OpenAI's default permissions documentation](https://learn.chatgpt.com/docs/sandboxing#configure-defaults).
 
+### Folder trust
+
+Codex CLI asks "Trust this folder?" the first time it starts in a project, and it
+has no setting that trusts every folder. The commands `codex` and
+`codex-spireworks` are launchers built by `home/codex/launcher.nix`. At each
+start, the launcher marks the Git repository that contains the current folder as
+trusted for that session, or the current folder itself outside a repository. In a
+linked Git worktree, the launcher marks the worktree and its main repository.
+Codex then starts without the question and applies the project's own `.codex`
+settings, as it does for a folder that you trusted by hand. The launcher writes
+nothing to `config.toml`, so removing the launcher restores the question.
+
+Codex still asks in these cases:
+
+- a folder chosen after the launcher ran, with `--cd` or from inside Codex;
+- the ChatGPT desktop app and the editor extensions, which start their own Codex
+  binary;
+- a new or changed hook, which Codex asks to review before it runs the hook.
+
 ## T3 Code providers
 
 `home/t3-code.nix` declares the provider instances T3 Code shows in its Settings
