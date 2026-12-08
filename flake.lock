@@ -537,11 +537,11 @@
     "skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796688176,
-        "narHash": "sha256-E+w9Q+KxiAjQgBWalBmSmm4OqKnxyeleEI19KcuFtlk=",
+        "lastModified": 1796690947,
+        "narHash": "sha256-ezLn7lJZAyzrULJ8xbNoJq4DL74A+tRAjAf3nb4+dUE=",
         "owner": "sadjow",
         "repo": "skills",
-        "rev": "1ce08f6fe2f0e4a75f76af46cbcd0848dc7a3360",
+        "rev": "bf30dabf6853915faae0da6b18c798bbd0679f00",
         "type": "github"
       },
       "original": {
