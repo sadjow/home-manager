@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+claude_code_only=false
+if [[ ${1:-} == --claude-code-only ]]; then
+  claude_code_only=true
+  shift
+fi
+
 if (( $# < 3 )); then
-  echo "usage: reconcile-agent-mcp-servers <name> <https-url> <claude-state-file>..." >&2
+  echo "usage: reconcile-agent-mcp-servers [--claude-code-only] <name> <https-url> <claude-state-file>..." >&2
   exit 2
 fi
 
@@ -87,10 +93,15 @@ claude_entry=$(jq -cn --arg url "$server_url" '{type: "http", url: $url}')
 cursor_entry=$(jq -cn --arg url "$server_url" '{url: $url}')
 copilot_entry=$(jq -cn --arg url "$server_url" '{type: "http", url: $url, tools: ["*"]}')
 
-reconcile_codex_config "$HOME/.codex"
-reconcile_codex_config "$HOME/.codex-spireworks"
 for state_file in "${claude_state_files[@]}"; do
   reconcile_json_config "$HOME/$state_file" "$claude_entry"
 done
+
+if [[ $claude_code_only == true ]]; then
+  exit 0
+fi
+
+reconcile_codex_config "$HOME/.codex"
+reconcile_codex_config "$HOME/.codex-spireworks"
 reconcile_json_config "$HOME/.cursor/mcp.json" "$cursor_entry"
 reconcile_json_config "$HOME/.copilot/mcp-config.json" "$copilot_entry"

@@ -16,16 +16,18 @@ let
     ];
     text = builtins.readFile ../scripts/reconcile-agent-mcp-servers;
   };
+  reconcileServers = audienceOption: lib.mapAttrsToList (name: url: ''
+    ${lib.getExe reconcileAgentMcpServers} ${audienceOption} \
+      ${lib.escapeShellArg name} \
+      ${lib.escapeShellArg url} \
+      ${lib.escapeShellArgs claudeStateFiles}
+  '');
 in
 {
   home.activation.agentMcpServers = lib.hm.dag.entryAfter
     [ "restoreClaudeConfig" "restoreCursorConfig" ]
-    (lib.concatStringsSep "\n" (lib.mapAttrsToList
-      (name: url: ''
-        ${lib.getExe reconcileAgentMcpServers} \
-          ${lib.escapeShellArg name} \
-          ${lib.escapeShellArg url} \
-          ${lib.escapeShellArgs claudeStateFiles}
-      '')
-      remoteMcpServers));
+    (lib.concatStringsSep "\n" (
+      reconcileServers "" remoteMcpServers.everyAgent
+      ++ reconcileServers "--claude-code-only" remoteMcpServers.claudeCodeOnly
+    ));
 }

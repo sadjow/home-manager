@@ -23,7 +23,7 @@ in
     mcp = lib.mapAttrs (_: url: {
       type = "remote";
       inherit url;
-    }) remoteMcpServers;
+    }) remoteMcpServers.everyAgent;
 
     provider.ollama = {
       npm = "@ai-sdk/openai-compatible";

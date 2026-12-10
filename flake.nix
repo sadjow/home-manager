@@ -108,6 +108,16 @@
             touch "$out"
           '';
 
+          agent-mcp-servers = pkgs.runCommand "agent-mcp-servers-check" {
+            nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.jq pkgs.python3 ];
+          } ''
+            cp -R ${self} source
+            chmod -R u+w source
+            cd source
+            python3 tests/test_agent_mcp_servers.py
+            touch "$out"
+          '';
+
           agent-skills = pkgs.runCommand "agent-skills-check" {
             nativeBuildInputs = [
               pkgs.bash
