@@ -3,10 +3,21 @@
 let
   python = pkgs.python3.withPackages (ps: [ ps.tomlkit ]);
   profiles = import ./codex/profiles.nix;
-  settings = (pkgs.formats.toml { }).generate "codex-settings.toml" {
+  toml = pkgs.formats.toml { };
+  defaultProfileSettings = toml.generate "codex-settings.toml" {
     sandbox_mode = "danger-full-access";
     approval_policy = "never";
   };
+  # Codex can keep MCP sign-ins in the login keychain, which every profile
+  # shares, so isolated profiles keep their sign-ins in their own directory.
+  isolatedProfileSettings = toml.generate "codex-isolated-settings.toml" {
+    cli_auth_credentials_store = "file";
+    mcp_oauth_credentials_store = "file";
+  };
+  reconcileSettings = settings: directory: ''
+    run ${python}/bin/python3 ${../scripts/reconcile-codex-settings.py} \
+      ${settings} "$HOME/${directory}/config.toml"
+  '';
   launcher = import ./codex/launcher.nix { inherit pkgs lib; };
   isolatedProfile = command: directory: launcher {
     inherit command;
@@ -16,10 +27,6 @@ let
 
       export CODEX_HOME="$codex_home"
     '';
-    options = [
-      "-c" ''cli_auth_credentials_store="file"''
-      "-c" ''mcp_oauth_credentials_store="file"''
-    ];
   };
 in
 {
@@ -32,8 +39,10 @@ in
     '')
   ] ++ lib.mapAttrsToList isolatedProfile profiles.isolated;
 
-  home.activation.codexSettings = lib.hm.dag.entryAfter [ "agentMcpServers" ] ''
-    run ${python}/bin/python3 ${../scripts/reconcile-codex-settings.py} \
-      ${settings} "$HOME/${profiles.default}/config.toml"
-  '';
+  home.activation.codexSettings = lib.hm.dag.entryAfter [ "agentMcpServers" ] (
+    lib.concatStrings (
+      [ (reconcileSettings defaultProfileSettings profiles.default) ]
+      ++ map (reconcileSettings isolatedProfileSettings) (lib.attrValues profiles.isolated)
+    )
+  );
 }

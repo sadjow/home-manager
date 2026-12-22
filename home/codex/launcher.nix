@@ -1,6 +1,6 @@
 { pkgs, lib }:
 
-{ command, codex ? pkgs.codex, setup ? "", options ? [ ] }:
+{ command, codex ? pkgs.codex, setup ? "" }:
 
 let
   git = lib.getExe pkgs.git;
@@ -35,5 +35,5 @@ pkgs.writeShellScriptBin command ''
     trust_options=(-c "projects={$(IFS=,; printf '%s' "''${trust_entries[*]}")}")
   fi
 
-  exec ${lib.getExe codex} ${lib.escapeShellArgs options} "''${trust_options[@]}" "$@"
+  exec ${lib.getExe codex} "''${trust_options[@]}" "$@"
 ''

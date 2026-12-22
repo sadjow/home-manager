@@ -163,7 +163,6 @@
               launch = pkgs.lib.getExe (launcher {
                 command = "codex";
                 codex = printsArguments;
-                options = [ "-c" ''profile_option="kept"'' ];
               });
             in
             pkgs.runCommand "codex-launcher-check" {

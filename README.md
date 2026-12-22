@@ -110,7 +110,14 @@ Use remain separate controls.
 The activation preserves other settings and TOML comments, keeps the file writable
 with mode `600`, and saves the previous content to `config.toml.home-manager-backup`
 when it changes. An incompatible `default_permissions` selector is removed.
-Existing task overrides and the isolated `codex-spireworks` profile are unchanged.
+Existing task overrides are unchanged.
+
+In the `config.toml` of each isolated profile, such as `~/.codex-spireworks`, the
+activation sets only `cli_auth_credentials_store = "file"` and
+`mcp_oauth_credentials_store = "file"`, in the same way. The command
+`codex-spireworks` and the ChatGPT Spireworks app then keep their sign-ins to
+OpenAI and to MCP servers in that directory instead of the login keychain, which
+every profile shares.
 
 See [OpenAI's default permissions documentation](https://learn.chatgpt.com/docs/sandboxing#configure-defaults).
 
@@ -296,8 +303,9 @@ Limits:
   ChatGPT update can change this behavior.
 - In the Dock and the app switcher, every running instance shows the name
   "ChatGPT" and the ChatGPT icon.
-- The login keychain holds items named "Codex MCP Credentials". Whether each
-  instance keeps its own sign-ins to MCP servers was not tested.
+- Sign-ins to MCP servers that the instance saved in the login keychain before
+  `mcp_oauth_credentials_store` was set to `file` are not moved, so those servers
+  can ask for a new sign-in.
 
 To add a launcher app for another account, add the account's profile to
 `home/codex/profiles.nix` under the name `codex-<organization>` and the
