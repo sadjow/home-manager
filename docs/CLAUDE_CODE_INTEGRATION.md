@@ -2,10 +2,9 @@
 
 The module `home/claude-code.nix`:
 
-1. Creates a stable wrapper at `~/.local/bin/claude` that prevents permission resets, passes
+1. Creates a stable wrapper at `~/.local/bin/claude` that prevents permission resets and passes
    `--allow-dangerously-skip-permissions`, so bypass permissions mode stays selectable with
-   Shift+Tab even when a session starts in another `defaultMode`, and passes `--debug`, so
-   every session keeps a debug log
+   Shift+Tab even when a session starts in another `defaultMode`
 2. Manages authored Claude configuration from `home/claude/`, including instructions, settings, agents, commands, and hooks
 3. Leaves authentication, transcripts, projects, caches, downloaded plugins, and other runtime state writable under `~/.claude`
 4. Preserves the mutable `~/.claude.json` file during Home Manager switches
@@ -51,19 +50,18 @@ next switch.
 
 ## Debug Logs
 
-Claude Code offers no settings key or environment variable that turns debug logging on,
-so the wrapper passes `--debug`. That option takes an optional filter, so the wrapper puts
-another option after it; as the last option, `--debug` would take the caller's first
-argument, a subcommand or a first message, as its filter. The `claude-wrapper` check,
-which runs in `nix flake check`, runs the wrapper with a subcommand. Each session writes
-`<config dir>/debug/<session-id>.txt` silently: nothing changes on screen or on stderr,
-and isolated profiles log under their own `CLAUDE_CONFIG_DIR`. When a session misbehaves,
-for example with repeated `Waiting for API response` retries, the newest file holds the
-underlying error:
+Debug logging is off by default. When a session misbehaves, for example with repeated
+`Waiting for API response` retries, reproduce the problem in a session started with
+`--debug`. The option takes an optional filter, so put it after any subcommand or first
+message, which it would otherwise take as that filter:
 
 ```bash
+claude --debug
 ls -t ~/.claude/debug | head -1
 ```
+
+The session writes `<config dir>/debug/<session-id>.txt`, and isolated profiles log under
+their own `CLAUDE_CONFIG_DIR`. The newest file holds the underlying error.
 
 The spinner shows `Waiting for API response · will retry in … · check your network` after
 20 seconds without a byte from one response, whatever the cause; the network hint is fixed
@@ -103,8 +101,10 @@ response confirmed both waits with only the settings file supplying the values: 
 gave up 33 seconds after sending a 75 KB request and 119 seconds into the retry.
 
 Claude Code never deletes these files, so the wrapper removes logs older than
-`debugLogRetentionDays` from `home/claude-code.nix` on every launch. Editor extensions use
-their bundled binary and are not affected.
+`debugLogRetentionDays` from `home/claude-code.nix` on every launch.
+
+The `claude-wrapper` check, which runs in `nix flake check`, runs the wrapper with a
+subcommand to confirm that the caller's first argument reaches Claude Code.
 
 ## Known Issues Fixed
 
