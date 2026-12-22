@@ -8,6 +8,7 @@
     "artifact-diagramming": "name-only",
     "browser-harness": "name-only",
     "clojure-development": "name-only",
+    "communicate-as-servant-leader": "user-invocable-only",
     "explain-and-present": "user-invocable-only",
     "fewer-permission-prompts": "name-only",
     "find-skills": "name-only",
