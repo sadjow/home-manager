@@ -263,6 +263,9 @@ Limits:
 - The code of Claude Desktop 18.35363.2 disables local pairing with Claude in
   Chrome for an instance whose data folder is not the default one. This limit
   was read in the code and not tested.
+- macOS identifies every instance as the same app, so a sign-in that finishes in
+  the browser may return to the wrong instance. This was not tested. Before you
+  sign in to one account, quit the other Claude instances.
 
 To add a launcher app for another account, add the account's profile to
 `home/claude/profiles.nix` under the name `claude-<organization>` and the
