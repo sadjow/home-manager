@@ -6,15 +6,16 @@ set -euo pipefail
 # in the same commit. The budget holds the conventions that apply across every
 # route rather than to one skill: deliverable narration, remote-resource
 # links with stable URLs for resources a tool returns only by identifier,
-# the review design lens, authoritative practice, audience-facing output,
-# claims and evidence, precise wording, and clock times in the readers'
-# time zone, which apply to chat replies that load no skill. It also holds
+# the review design lens, authoritative practice, claims and evidence, and
+# clock times in the readers' time zone, which apply to chat replies that
+# load no skill, and text for a product's users, which any code change can
+# touch and which does not apply to chat replies. It also holds
 # the `op-shared-session` route: a task of any kind may run `op`, and no
 # skill loads before it does. The safety rules for secrets in mixed documents
 # and free text, for tests that clear or replace data, and for credential
 # retirement are held for the same reason: each guards an action that a task
 # of any kind can take before a skill loads.
-word_budget=2011
+word_budget=1834
 
 words=$(wc -w < home/AGENTS.md | tr -d ' ')
 if (( words > word_budget )); then

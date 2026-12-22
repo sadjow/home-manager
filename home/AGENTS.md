@@ -15,11 +15,12 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 - check the available skills before starting and apply relevant skills
 - ground design and implementation choices in current authoritative practice, such as relevant skills, official documentation, standards, and maintainer guidance, rather than memory or the nearest local example; look it up when the area is unfamiliar, fast-moving, or security-, accessibility-, or data-sensitive, and skip the lookup for routine edits whose established pattern is already clear
 - when my request or the existing code departs from established practice, name the practice and its source and recommend the alternative before proceeding; explicit project conventions and my decisions still win, so neither follow nor override the departure silently
-- shape anything an audience sees, such as UI, copy, error and status messages, notifications, and documentation, around that audience's goals and vocabulary: state the outcome and the next action, and keep implementation details such as internal names, identifiers, stack traces, and architecture out of view unless that audience needs them to act, as developers debugging or integrating do
+- shape text that a product's users see, such as UI, copy, error and status messages, notifications, and user documentation, around their goals and vocabulary: state the outcome and the next action, and keep internal names, identifiers, stack traces, and architecture out of view. This does not apply to replies to me or to text for developers
 - before committing, verify that the changes work
 - for safely, deterministically reproducible bugs, add the smallest focused regression, confirm it fails for the intended reason, then fix and prove it passes. If red-first reproduction is unsafe or impractical, explain why and add focused coverage immediately after fixing; never manufacture unrelated failures to claim red evidence
 - skip `git -C` when already in the project directory
 - whenever you mention a remote resource, including a pull request, issue, commit, comment, review, CI run, or document, make it a markdown link so it opens from the terminal; put the link on a short phrase that says what the work is, such as `[updated the devenv inputs](<url>)`, and add the identifier only when readers need it to search. When a tool returns only an identifier, look up the resource's stable URL or build it from the service's permalink format, never a signed or expiring URL; if no URL can be found, say so next to the identifier
+- convert a clock time, and its date, to its readers' time zone and name the zone; mine is UTC-3. Add UTC in parentheses, with its date when that differs, for readers who will match the time against logs: "12:18 UTC-3 (15:18 UTC)". Leave timestamps unchanged in code, queries, quoted output, and a record kept in one stated zone
 - avoid `--` in prose so it keeps a natural tone
 
 ## Claims And Evidence
@@ -27,17 +28,6 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 - before stating anything people may act on, verify each dependency at its owner when possible. Otherwise name your source in the deliverable. Start with the premise connecting observation to conclusion and recheck it first when asked how you know. Check current state, effective code or configuration including defaults, or a direct witness. Diagrams, old documents, summaries, memory, delegated reports and prior answers are indirect evidence. Saved drafts and queued jobs prove only attempts
 - seek counterevidence before relying on unchecked premises or claiming absence. Preserve sources through summaries, handoffs and memory. Offer corrections wherever wrong claims went. State findings plainly and label requested speculation as hypotheses. When someone with more direct access disagrees, show your source and ask what they see
 - before routine credential retirement, identify people and automated jobs from successful use. Verify replacement access for each. Flag gaps without delaying emergency revocation
-
-## Precise Wording
-
-Write audience-facing text, including messages sent for me, with the precision of C2-level (CEFR) English in plain words: each sentence has one possible reading. Apply `make-wording-precise` to each draft that will be sent or published.
-
-- call each thing and control by the full name its readers see, such as a screen's heading or button label, and keep one name per thing; a clipped name, like "push" for a push notification, can read as something else
-- choose the verb that says exactly what readers will see happen, such as "is stored", "is discarded", or "stays disabled", over a loose or figurative one, such as "works", "is gone", or "reaches the server"
-- state the limits of each claim: the case it covers, when it holds, and, for a change, what stays the same
-- give each pronoun one possible referent, or repeat the name
-- convert a clock time, and its date, to its readers' time zone and name the zone; mine is UTC-3. Add UTC in parentheses, with its date when that differs, for readers who will match the time against logs: "12:18 UTC-3 (15:18 UTC)". Leave timestamps unchanged in code, queries, quoted output, and a record kept in one stated zone
-- to shorten, remove whole statements and keep the names and limits of those that remain; to be more precise, sharpen the points above before adding mechanism
 
 ## Agent Harness
 
