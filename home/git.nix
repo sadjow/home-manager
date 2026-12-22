@@ -6,6 +6,7 @@
 
     ignores = [
       "**/.claude/settings.local.json"
+      ".DS_Store"
       ".clj-kondo/"
       ".lsp/"
     ];
