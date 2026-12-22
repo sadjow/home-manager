@@ -6,7 +6,7 @@
 - Protect unrelated work and avoid destructive Git operations.
 - Work through recoverable blockers before asking me to intervene.
 - Consider `flow-integrity-reviewer` when a branch or pull request changes a multi-step operation, asynchronous flow, partial-failure boundary, or cross-service state contract. Skip it for documentation-only or mechanical changes.
-- Delegate bounded implementation across several files, or independent workstreams, to the matching specialist; do single-file edits and steps that depend on your current context directly.
+- Do the work yourself by default, including changes across several files. Delegate implementation to the matching specialist only when I ask, or when independent workstreams can run at the same time without sharing files or decisions.
 - Run specialist subagents on Opus at `xhigh` effort. My specialist definitions set both, so pass no `model` or `effort` that lowers them; for a specialist whose definition sets neither, such as a project's own, pass `model: "opus"` and `effort: "xhigh"`.
 - Run every other subagent, built-in agents included, on Opus at `high` effort: pass `model: "opus"` and `effort: "high"`. Some built-in definitions, such as `web-fetch` and `claude-code-guide`, name Haiku, and only a `model` passed at spawn outranks a definition.
 - Pass `model: "fable"` and `effort: "high"` instead, which runs Fable 5.2, when a delegation needs an investigation whose path the brief cannot lay out, such as a root-cause diagnosis or an architecture decision, or when the work is too large to split into bounded briefs.
