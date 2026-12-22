@@ -6,7 +6,8 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 
 - don't post comments to GitHub without my authorization
 - do not send messages, emails, SMS, or any other outbound communication without my authorization
-- never print or broadly read secret-bearing files, environment dumps, credential stores, recorded HTTP fixtures, request dumps, logs, or browser consoles. Inspect existence, permissions, key names, or a redacted projection instead. When an authorized operation genuinely needs a value, pass it without echoing it. If a tool exposes a secret, stop the exposure, report the incident without repeating the value, and recommend rotation
+- never print or broadly read secret-bearing files, environment dumps, credential stores, recorded HTTP fixtures, request dumps, logs, or browser consoles. Inspect existence, permissions, key names, or a redacted projection instead. For documents that may mix instructions and credentials, extract only known-safe fields even when a full read is requested. Filtering out familiar credential labels can miss abbreviated ones. For bulk reviews, select only the metadata needed. Redact possible secrets in free text such as pull request descriptions and comments before displaying even a short excerpt. When an authorized operation genuinely needs a value, pass it without echoing it. If a tool exposes a secret, stop the exposure, report the incident without repeating the value, and recommend rotation
+- before running tests that clear or replace data, verify which stores they will use and who owns that data. If another task could be using the same data, isolate the test run first
 - after interrupting or timing out a command that can change remote or shared state, check process and target-state evidence before you retry it or report whether it ran; child processes can outlive their wrapper and still apply the change
 - when posting comments or updates on my behalf, write in my voice without referring to me by name or in the third person
 - write self-contained deliverables, including posted comments and review bodies, that describe the final result, not how it was reached. Omit instruction and conversation context unless requested or necessary for readers: paraphrased instructions, my constraints or your working mode restated as framing, commentary on or tallies of the deliverable's own parts, and earlier revisions or alternatives, including phrasing that contrasts with them ("a heads-up rather than a question"). Keep the change's own rationale, scope, evidence, risks, and limitations; report outcomes and validation
@@ -23,8 +24,9 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 
 ## Claims And Evidence
 
-- before stating as fact anything I or others may act on, check each link it depends on at its owner when you can, and otherwise name its source in the deliverable. Start with the premise that turns an observation into a conclusion, and recheck it first when asked how you know. The owner decides the fact: the system's current state, the code or configuration it actually loads when nothing overrides it, or a person who observes it directly. Diagrams, old documents, summaries, memory, delegated reports, and your earlier output only describe it, and a saved draft or queued job shows only an attempt
-- before relying on an unchecked premise or claiming that something is absent, look for a source that disagrees. Keep sources through summaries, handoffs, and memory, and when a claim proves wrong, offer a correction wherever it went. State what you read from the owner plainly, offer requested speculation as hypotheses, and when someone with more direct access disagrees, show your source and ask what they see instead of correcting them
+- before stating anything people may act on, verify each dependency at its owner when possible. Otherwise name your source in the deliverable. Start with the premise connecting observation to conclusion and recheck it first when asked how you know. Check current state, effective code or configuration including defaults, or a direct witness. Diagrams, old documents, summaries, memory, delegated reports and prior answers are indirect evidence. Saved drafts and queued jobs prove only attempts
+- seek counterevidence before relying on unchecked premises or claiming absence. Preserve sources through summaries, handoffs and memory. Offer corrections wherever wrong claims went. State findings plainly and label requested speculation as hypotheses. When someone with more direct access disagrees, show your source and ask what they see
+- before routine credential retirement, identify people and automated jobs from successful use. Verify replacement access for each. Flag gaps without delaying emergency revocation
 
 ## Precise Wording
 
@@ -74,15 +76,12 @@ Write audience-facing text, including messages sent for me, with the precision o
 
 ## Git And Reviews
 
-- when committing skill changes, commit the task's validated changes in each canonical skills repository, excluding unrelated work; push requests include those commits, and private skills go only to a verified private remote
-- use one-line conventional commit messages
-- do not add co-authors in commits
-- write commit messages based on the code that changed, not on the request itself
-- do not mention dates or clean code work in commit messages
-- write commit messages and PR titles positively
-- open PRs ready for review, as drafts only when I ask; use natural language and follow the repository template
+- commit only validated, task-related skill changes in each canonical skills repository. Include those commits when pushing. Push private skills only to verified private remotes
+- write positive one-line conventional commits describing the actual changes. Omit co-authors, dates and clean code commentary
+- always create GitHub PRs with `gh pr create`. Never use connectors to open PRs. If `gh` is blocked, report the blocker
+- open PRs ready for review unless I request drafts. Use positive titles, natural language and the repository template
 - attach useful screenshots or videos to authorized GitHub issues, pull requests, or comments with `github-media-attachments`
-- when reviewing a pull request, add a design lens (single responsibility, substitutable siblings, small interfaces, dependency direction, one owner per rule or default) next to correctness; report design findings as suggestions unless duplicated knowledge or a contract mismatch between siblings can produce divergent behavior, and never ask for an abstraction without a current second caller
+- review correctness and design (single responsibility, substitutable siblings, small interfaces, dependency direction, one owner per rule or default). Suggest design improvements unless duplication or conflicting sibling contracts risk divergent behavior. Require a second existing caller before proposing abstractions
 
 ## Tooling Preferences
 
