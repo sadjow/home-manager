@@ -189,6 +189,32 @@
               touch "$out"
             '';
 
+          desktop-launchers =
+            let
+              launchersOf = product: { command, profiles }:
+                pkgs.lib.mapAttrsToList (profile: profileDirectory:
+                  let
+                    organization = pkgs.lib.removePrefix "${command}-" profile;
+                  in
+                  {
+                    inherit product organization profileDirectory;
+                    package = pkgs.lib.findSingle
+                      (package: pkgs.lib.getName package == "${pkgs.lib.toLower product}-desktop-${organization}")
+                      (throw "No ${product} launcher app for ${profile}")
+                      (throw "Several ${product} launcher apps for ${profile}")
+                      self.homeConfigurations.sadjow.config.home.packages;
+                  }) profiles.isolated;
+              launchers = pkgs.lib.concatLists (pkgs.lib.mapAttrsToList launchersOf {
+                Claude = { command = "claude"; profiles = import ./home/claude/profiles.nix; };
+                ChatGPT = { command = "codex"; profiles = import ./home/codex/profiles.nix; };
+              });
+            in
+            pkgs.runCommand "desktop-launchers-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 ${./tests/check_desktop_launchers.py} \
+                ${pkgs.writeText "desktop-launchers.json" (builtins.toJSON launchers)}
+              touch "$out"
+            '';
+
           claude-wrapper = pkgs.runCommand "claude-wrapper-check" { } ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
