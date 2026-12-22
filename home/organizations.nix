@@ -1,5 +1,5 @@
-# One display name and accent color per organization, used by the T3 Code
-# provider instances.
+# One display name and accent color per organization, shared by the T3 Code
+# provider instances and the desktop launcher apps.
 {
   spireworks = {
     displayName = "Spireworks";

@@ -58,17 +58,19 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   │   └── default.nix    # User Nix settings
 │   ├── agent-skills.nix   # Pinned public skills and local private links
 │   ├── claude-code.nix    # Claude Code integration
+│   ├── chatgpt-desktop.nix # ChatGPT desktop launcher apps, one per account
+│   ├── claude-desktop.nix # Claude Desktop launcher apps, one per account
 │   ├── codex/             # Codex profiles shared with T3 Code
 │   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
+│   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
 │   ├── editor-setting.nix # Activation command that sets one user setting of a VS Code family editor
-│   ├── organizations.nix  # Organization names and colors for the T3 Code provider instances
+│   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
 │   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications; Rex as the editors' external terminal; Rex for Agents in every agent profile
 │   ├── t3-code.nix        # T3 Code provider instances
 │   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
 ├── docs/
 │   ├── AGENT_HARNESS_SKILL_LINEAGE.md # Personal and project skill feedback loop
-│   ├── CHANNEL_STRATEGY.md             # Nixpkgs channel strategy and alternatives
-│   └── DESKTOP_ACCOUNT_APPS.md         # Removed desktop launcher apps and how to restore them
+│   └── CHANNEL_STRATEGY.md             # Nixpkgs channel strategy and alternatives
 ├── overlays/
 │   └── README.md          # Information about custom overlays
 ├── AGENTS.md              # Shared repository guidance for coding agents
@@ -204,6 +206,102 @@ CLI defaults, persisted overrides, and the live server handshake are separate
 evidence. The helper checks saved overrides and daemon availability; it does not
 claim to verify the live feature handshake. If a lifecycle command fails or is
 interrupted, check `codex app-server daemon version` before retrying.
+
+## Claude Desktop accounts
+
+`home/claude-desktop.nix` installs one launcher app for each isolated profile in
+`home/claude/profiles.nix`: "Claude Spireworks" and "Claude Stack Builders", in
+`~/Applications/Home Manager Apps`. Each launcher app starts the Claude Desktop
+app installed at `/Applications/Claude.app` as a separate instance whose data
+folder is `~/Library/Application Support/Claude-<organization>`, so each instance
+keeps its own sign-in. Opening `/Applications/Claude.app` itself still uses
+`~/Library/Application Support/Claude`. The commands `claude-desktop-spireworks`
+and `claude-desktop-stackbuilders` open the same launcher apps.
+
+Claude Desktop is installed outside Nix and updates itself. A launcher app
+contains only a script that runs `/Applications/Claude.app`, so every instance
+runs the installed version.
+
+Opening a launcher app while its instance is running starts no second instance.
+macOS brings the running instance to the front, and the instance reopens its
+window if that window was closed. This behavior was tested with Claude Desktop
+18.35363.2.
+
+Home Manager copies the launcher apps into `~/Applications/Home Manager Apps`
+(`targets.darwin.copyApps` in `home.nix`) because Spotlight does not index apps
+that are links into the Nix store.
+
+Each launcher app has its own icon: the initials of the organization's display
+name, such as "S" or "SB", in the organization's accent color on a dark tile.
+The icon is drawn from `home/desktop-launcher/icon.svg` with the display name
+and the accent color in `home/organizations.nix`. `/Applications/Claude.app`
+keeps the Claude icon.
+
+Each launcher app also sets `CLAUDE_CONFIG_DIR` to the profile's config
+directory, such as `~/.claude-spireworks`. The Claude Code process that Claude
+Desktop 18.35363.2 starts receives that variable and writes its state to that
+directory. This was checked with the Claude Spireworks launcher app.
+
+Limits:
+
+- The launcher apps rely on the Chromium switch `--user-data-dir`, not on a
+  Claude Desktop feature for several accounts, so a Claude Desktop update can
+  change this behavior.
+- In the Dock and the app switcher, every running instance shows the name
+  "Claude" and the Claude icon. The launcher app names and icons appear in
+  Spotlight and Finder. A wrapper app whose files are links into
+  `/Applications/Claude.app` is registered under its own name and icon, but
+  with Claude Desktop 18.35363.2 its helper processes start only when the
+  Chromium sandbox is turned off, so the launcher apps do not use that layout.
+- The code of Claude Desktop 18.35363.2 disables local pairing with Claude in
+  Chrome for an instance whose data folder is not the default one. This limit
+  was read in the code and not tested.
+
+To add a launcher app for another account, add the account's profile to
+`home/claude/profiles.nix` under the name `claude-<organization>` and the
+organization's display name and accent color to `home/organizations.nix`.
+
+## ChatGPT desktop accounts
+
+`home/chatgpt-desktop.nix` installs one launcher app for each isolated profile
+in `home/codex/profiles.nix`: "ChatGPT Spireworks", in
+`~/Applications/Home Manager Apps`. The launcher app starts the ChatGPT desktop
+app installed at `/Applications/ChatGPT.app` as a separate instance whose data
+folder is `~/Library/Application Support/ChatGPT-<organization>`. The launcher
+app also sets `CODEX_HOME` to the profile's Codex home, such as
+`~/.codex-spireworks`, so the instance and the command `codex-spireworks` use
+the same Codex home. Opening `/Applications/ChatGPT.app` itself still uses the
+default data folder and `~/.codex`. The command `chatgpt-desktop-spireworks`
+opens the same launcher app.
+
+The launcher app is built by `home/desktop-launcher`, as the Claude Desktop
+launcher apps are, so the statements in the previous section about the
+installed version, the copy into `~/Applications/Home Manager Apps`, and the
+icon also hold for it. Its icon has a light tile, and the Claude Desktop
+launcher app icons have a dark tile.
+
+These results come from tests with ChatGPT 26.1123.101703:
+
+- An instance that was started with an empty data folder and an empty Codex
+  home ran while the instance of `/Applications/ChatGPT.app` kept running, and
+  the new instance reported that it was not signed in.
+- The instance that the launcher app starts receives `CODEX_HOME`.
+- Opening the launcher app while its instance is running starts no second
+  instance.
+
+Limits:
+
+- The launcher app relies on the Chromium switch `--user-data-dir` and on the
+  variable `CODEX_HOME`, not on a ChatGPT feature for several accounts, so a
+  ChatGPT update can change this behavior.
+- In the Dock and the app switcher, every running instance shows the name
+  "ChatGPT" and the ChatGPT icon.
+- The login keychain holds items named "Codex MCP Credentials". Whether each
+  instance keeps its own sign-ins to MCP servers was not tested.
+
+To add a launcher app for another account, add the account's profile to
+`home/codex/profiles.nix` under the name `codex-<organization>` and the
+organization's display name and accent color to `home/organizations.nix`.
 
 ## Rex terminal
 
