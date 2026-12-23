@@ -62,6 +62,7 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 │   ├── claude-desktop.nix # Claude Desktop launcher apps, one per account
 │   ├── codex/             # Codex profiles shared with T3 Code
 │   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
+│   ├── default-apps.nix   # Visual Studio Code as the macOS default app for code files
 │   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
 │   ├── editor-setting.nix # Activation command that sets one user setting of a VS Code family editor
 │   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
@@ -341,9 +342,10 @@ Limits:
   Code also for Ghostty, and reports "'/Applications/Rex.app' not supported"
   for any other app. This limit was read in the code and not tested.
 - macOS has no single setting that selects a default terminal, and Rex 1.0.0
-  opens folders only. Files such as `.command` files and shell scripts
-  therefore still open in the app that macOS assigns to them, which is Terminal
-  unless that assignment was changed.
+  opens folders only. Files such as `.command` files therefore still open in the
+  app that macOS assigns to them, which is Terminal unless that assignment was
+  changed. Shell scripts open in Visual Studio Code
+  ([Default app for code files](#default-app-for-code-files)).
 
 To give another VS Code family editor the same setting, add the name of its
 folder in `~/Library/Application Support` to `externalTerminalEditors` in
@@ -391,6 +393,28 @@ To read what is installed in one profile, set the profile's variables:
 ```bash
 CLAUDE_CONFIG_DIR=~/.claude-spireworks CODEX_HOME=~/.codex-spireworks rex skill status
 ```
+
+## Default app for code files
+
+A click on a file link in a terminal opens the file in its macOS default app.
+Without a recorded choice, macOS picks one of the installed apps, and the pick
+changes when an editor is installed, renamed, or removed.
+
+`home/default-apps.nix` records Visual Studio Code as the default app for the
+extensions in `codeExtensions`. Each activation runs `scripts/set-default-app.js`,
+which changes only the extensions that open in another app and then checks the
+result. Choosing another app in Finder lasts until the next activation.
+
+macOS asks for confirmation of each changed type in its own dialog, so the first
+activation on a new Mac shows about 45 of them, and later activations show none.
+The script stops waiting 30 seconds after the last answer and prints a warning
+with the remaining types. Dialogs that are still open can be answered after that.
+
+- The choice also applies to files that share an extension with code: `.ts` is
+  also MPEG-2 video, and `.exs` is also a Logic and GarageBand instrument.
+- `.html`, `.svg`, `.csv`, `.txt`, `.log`, and `.swift` are left out, so they keep
+  the browser, spreadsheet, text, log, and Xcode apps that open them.
+- Files without an extension, such as `Makefile`, are not covered.
 
 ## Agent skills
 

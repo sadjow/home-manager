@@ -58,6 +58,7 @@ in {
     ./home/git.nix
     ./home/ssh.nix
     ./home/cursor.nix
+    ./home/default-apps.nix
     ./home/one-password.nix
     ./home/rex.nix
   ];
