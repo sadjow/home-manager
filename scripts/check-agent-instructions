@@ -8,6 +8,8 @@ set -euo pipefail
 # links whose text names the item in every message, because the reader follows
 # many tasks at once and does not remember numbers, with stable URLs for
 # resources a tool returns only by identifier,
+# replies that open with the outcome and what the user must do, since a request
+# placed after the detail is easy to miss,
 # the review design lens, authoritative practice, claims and evidence, and
 # clock times in the readers' time zone, which apply to chat replies that
 # load no skill, and text for a product's users, which any code change can
@@ -17,7 +19,7 @@ set -euo pipefail
 # and free text, for tests that clear or replace data, and for credential
 # retirement are held for the same reason: each guards an action that a task
 # of any kind can take before a skill loads.
-word_budget=1859
+word_budget=1906
 
 words=$(wc -w < home/AGENTS.md | tr -d ' ')
 if (( words > word_budget )); then
