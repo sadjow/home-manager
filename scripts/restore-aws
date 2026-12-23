@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Restore selected missing AWS Vault entries from 1Password on a verified Mac."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+setup = runpy.run_path(str(Path(__file__).with_name('aws-setup')))
+
+
+def read_map(path, host):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise SystemExit('Use um mapa privado de sua propriedade, com permissão 600.')
+    config = json.loads(path.read_bytes())
+    if (not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]*', host) or config['host'] != host
+            or not re.fullmatch(r'[\w.-]+\.1password\.(?:com|eu|ca)', config['account'])
+            or not re.fullmatch(r'[\w@.-]+ [A-Za-z0-9+/]+=*', config['host_key'])
+            or not re.fullmatch(r'[a-z0-9]{26}', config['vault'])):
+        raise SystemExit('Confira a VM e o mapa privado antes de restaurar.')
+    seen = set()
+    for name, source in config['profiles'].items():
+        if (not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,63}', name)
+                or not re.fullmatch(r'[a-z0-9]{26}', source['item']) or source['item'] in seen
+                or source['key_field'] == source['secret_field']
+                or not all(re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', source[key])
+                           for key in ('key_field', 'secret_field'))):
+            raise SystemExit('Revise as referências dos perfis no mapa privado.')
+        seen.add(source['item'])
+    return config
+
+
+def ssh_command(config, directory):
+    host = config['host']
+    # A later change to the general SSH alias must not retarget the recovery.
+    known = directory / 'known_hosts'
+    known.write_text(host + ' ' + config['host_key'] + '\n')
+    return ['/usr/bin/ssh', '-T', '-S', 'none', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+            '-o', 'GlobalKnownHostsFile=/dev/null', '-o', f'UserKnownHostsFile={known}',
+            '-o', f'HostKeyAlias={host}', '-o', 'KnownHostsCommand=none', '-o', 'VerifyHostKeyDNS=no',
+            '-o', 'UpdateHostKeys=no', '-o', 'PermitLocalCommand=no', '-o', 'ForwardAgent=no',
+            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+            '-o', 'ClearAllForwardings=yes', '-o', 'ConnectTimeout=10', host]
+
+
+def missing(ssh, names):
+    check = subprocess.run(ssh + ['~/.local/bin/aws-setup --inventory'], stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=60)
+    if check.returncode:
+        raise SystemExit('Confira o SSH e o aws-setup da VM. Se o cofre estiver bloqueado, use keyring-unlock.')
+    states = json.loads(check.stdout)
+    if not all(type(states.get(name)) is bool for name in names):
+        raise SystemExit('Confira os perfis AWS configurados na VM antes de restaurar.')
+    return [name for name in names if not states[name]]
+
+
+def reference_template(config, name, *, types_only=False):
+    item = config['profiles'][name]
+    base = 'op://' + config['vault'] + '/' + item['item'] + '/'
+    suffix = '?attribute=type' if types_only else ''
+    return ''.join('{{ ' + base + item[field] + suffix + ' }}\n' for field in ('key_field', 'secret_field'))
+
+
+def inject(config, template, destination):
+    command = [str(Path.home() / '.nix-profile/bin/op-shared-session'), 'inject',
+               '--account', config['account']]
+    env = {'HOME': str(Path.home()), 'PATH': f'{Path.home()}/.nix-profile/bin:/usr/bin:/bin'}
+    return subprocess.run(command, input=template.encode(), stdout=destination,
+                          stderr=subprocess.DEVNULL, env=env)
+
+
+def check_map(config, names):
+    template = ''.join(reference_template(config, name, types_only=True) for name in names)
+    result = inject(config, template, subprocess.PIPE)
+    fields = result.stdout.splitlines()
+    if result.returncode or len(fields) != 2 * len(names) or set(fields) - {b'string', b'concealed'}:
+        raise SystemExit('Confira a autorização do 1Password e os IDs dos campos no mapa privado.')
+    for index, name in enumerate(names):
+        kind = 'oculta' if fields[2 * index + 1] == b'concealed' else 'em campo de texto comum'
+        print(f'{name} · Referências confirmadas. Chave secreta {kind}.')
+    return 0
+
+
+def restore(ssh, config, name):
+    # Only the locked receiver can request the pair. Connect 1Password straight
+    # to its pipe so the Mac helper never captures the resolved template.
+    with subprocess.Popen(ssh + ['~/.local/bin/aws-setup --restore ' + name], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as remote:
+        state = remote.stdout.readline(32)
+        if state != b'READY\n':
+            remote.stdin.close()
+            return remote.wait() == 0 and state == b'PRESENT\n'
+        result = inject(config, reference_template(config, name), remote.stdin)
+        if result.returncode == 0:
+            remote.stdin.write(b'OK\n')
+        remote.stdin.close()
+        return remote.wait() == 0 and result.returncode == 0
+
+
+def main(host, status, check=False):
+    home = Path.home()
+    config = read_map(home / '.config/remote-agents/aws-1password.json', host)
+    names = sorted(config['profiles'])
+    if not names or set(names) - set(setup['aws_accounts'](home / '.aws/config')):
+        raise SystemExit('Confira os perfis AWS do Mac e o mapa privado.')
+    if check:
+        return check_map(config, names)
+    with tempfile.TemporaryDirectory() as directory:
+        ssh = ssh_command(config, Path(directory))
+        pending = missing(ssh, names)
+        print(f'{host} · {len(names)-len(pending)} de {len(names)} chaves já cadastradas.')
+        if not pending:
+            print('Nenhuma chave para restaurar. O 1Password não foi consultado.')
+            return 0
+        for index, name in enumerate(pending, 1):
+            print(f'  {index}. {name}')
+        if status:
+            return 0
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            raise SystemExit('Para escolher contas, abra um terminal privado no Mac.')
+        choice = input(f'Restaurar do 1Password em {host} (nomes ou números, Enter cancela): ')
+        selected = setup['choose'](pending, choice)
+        if not selected:
+            print('Cancelado.')
+            return 0
+        for name in selected:
+            if not restore(ssh, config, name):
+                raise SystemExit(f'{name} · Restauração não confirmada. Confira aws-setup --status na VM.')
+            print(f'{name} · Chave cadastrada.')
+    return 0
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('host', help='Alias SSH da VM vinculada ao mapa privado.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--status', action='store_true', help='Conferir o cadastro sem abrir o 1Password.')
+    mode.add_argument('--check-map', action='store_true', help='Conferir só os tipos dos campos no 1Password.')
+    args = parser.parse_args()
+    try:
+        sys.exit(main(args.host, args.status, args.check_map))
+    except (KeyboardInterrupt, EOFError):
+        sys.exit('\nCancelado. Verifique o cadastro com --status.')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+        sys.exit('Confira o mapa privado, os perfis escolhidos e a conexão com a VM. Use --status para verificar.')

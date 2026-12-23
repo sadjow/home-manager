@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Install the portable Home Manager tools on a host with an existing SSH pin."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+# Keep workstation state, local Git metadata and private inputs out of the remote Nix source.
+SOURCE = (
+    'flake.nix', 'flake.lock', 'home/remote-agents.nix', 'home/opencode-defaults.nix',
+    'home/t3-linux.nix', 'home/t3-personal.nix', 'home/t3-organizations.nix',
+    'home/organizations.nix', 'home/claude/profiles.nix', 'home/codex/profiles.nix',
+    'scripts/install-linux-agents', 'scripts/login-github-linux', 'scripts/aws-setup',
+)
+INSTRUCTIONS = {'AGENTS.md': 'AGENTS.md', '.claude/CLAUDE.md': 'claude/CLAUDE.md'}
+
+
+def sources(root):
+    if any((root / name).is_symlink() for name in SOURCE):
+        raise SystemExit('Expected regular files in the portable profile.')
+    return {name: (root / name).read_text() for name in SOURCE}
+
+
+def instructions(home):
+    canonical = home / '.config/home-manager/home'
+    result = {}
+    for name, source in INSTRUCTIONS.items():
+        path = canonical / source
+        active = home / ('.codex/AGENTS.md' if name == 'AGENTS.md' else name)
+        if path.is_symlink() or not path.is_file():
+            raise SystemExit('Check the Home Manager instruction sources on the Mac.')
+        data = path.read_bytes()
+        if active.is_file() and active.read_bytes() != data:
+            raise SystemExit('The active instructions differ from Home Manager. Reconcile them first.')
+        result[name] = data.decode()
+    return result
+
+
+def t3_preferences(settings, providers):
+    if not settings.is_file():
+        return {}
+    current = json.loads(settings.read_bytes())
+    instances = current.get('providerInstances', {})
+    allowed = {k for k, v in providers.items() if instances.get(k, {}).get('driver') == v['driver']}
+
+    def model(value):
+        return isinstance(value, str) and re.fullmatch(
+            r'(?:gpt-|claude-|gemini-|auto|composer-|grok-|default|opus|sonnet|haiku|codex-|'
+            r'o[1-4]|kimi-|deepseek-|qwen-|swe-|flash|cursor-|muse-|glm-)[a-zA-Z0-9_.:()+ -]{0,46}', value)
+
+    result = {'colors': {k: instances[k]['accentColor'] for k in allowed
+                         if re.fullmatch(r'#[0-9a-fA-F]{6}', instances[k].get('accentColor') or '')}}
+    if isinstance(current.get('favorites'), list):
+        result['favorites'] = [
+            {'provider': item['provider'], 'model': item['model']} for item in current['favorites']
+            if item.get('provider') in allowed and model(item.get('model'))]
+    if isinstance(current.get('providerModelPreferences'), dict):
+        result['providerModelPreferences'] = {
+            k: {field: [m for m in prefs.get(field, []) if model(m)]
+                for field in ('hiddenModels', 'modelOrder')}
+            for k, prefs in current['providerModelPreferences'].items() if k in allowed}
+    return result
+
+
+def aws_accounts(config):
+    return runpy.run_path(str(Path(__file__).with_name('aws-setup')))['aws_accounts'](config)
+
+
+def aws_metadata(config):
+    # Qualified configure-get lookups are local. Neither the credential process nor STS runs.
+    env = dict(AWS_CONFIG_FILE=str(config), AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+               AWS_EC2_METADATA_DISABLED='true', AWS_CLI_AUTO_PROMPT='off', PATH=os.defpath,
+               HOME=str(Path.home()))
+    cli = shutil.which('aws')
+    if not cli:
+        raise SystemExit('Install the Home Manager AWS CLI on the Mac to use --aws.')
+
+    def get(profile, field):
+        result = subprocess.run([cli, 'configure', 'get', f'profile.{profile}.{field}'],
+                                env=env, capture_output=True, timeout=15)
+        if result.returncode:
+            raise SystemExit('Could not resolve a local AWS profile field.')
+        return result.stdout.decode().strip()
+
+    data = {}
+    for name in aws_accounts(config):
+        read = name + '-readonly'
+        if get(read, 'source_profile') != name:
+            raise SystemExit('Unexpected read-only source profile. AWS setup stopped.')
+        data[name] = ([get(name + suffix, 'region') for suffix in ('-keychain', '', '-readonly')],
+                      get(read, 'role_arn'))
+    if not data:
+        raise SystemExit('No complete AWS Vault profile groups found.')
+    return data
+
+
+def aws_config(accounts, vault):
+    sections = []
+    for name, (regions, role) in accounts.items():
+        if (not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,63}', name)
+                or len(regions) != 3
+                or not all(re.fullmatch(r'[a-z]{2}(?:-[a-z]+)+-\d+', value) for value in regions)
+                or not re.fullmatch(r'arn:aws(?:-[a-z-]+)?:iam::\d{12}:role/[\w+=,.@/-]+', role)):
+            raise SystemExit('Invalid AWS profile metadata. No configuration was written.')
+        key_region, base_region, read_region = regions
+        sections.extend([
+            f'[profile {name}-keychain]\nregion = {key_region}',
+            f'[profile {name}]\nregion = {base_region}\n'
+            f'credential_process = "{vault}" export --format=json {name}-keychain',
+            f'[profile {name}-readonly]\nregion = {read_region}\n'
+            f'source_profile = {name}\nrole_arn = {role}',
+        ])
+    return '\n\n'.join(sections) + '\n'
+
+
+def seed_aws(home, accounts):
+    if not accounts:
+        return
+    directory = home / '.aws'
+    target = directory / 'config'
+    if directory.is_symlink() or any(p.exists() or p.is_symlink() for p in (target, directory / 'credentials')):
+        print('Kept the existing AWS configuration.')
+        return
+    vault = home / '.local/state/home-manager-agents/profile/bin/aws-vault'
+    content = aws_config(accounts, vault)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        new = Path(tmp) / 'config'
+        new.write_text(content)
+        new.chmod(0o600)
+        os.link(new, target)
+    print(f'Installed {len(accounts)} AWS profile groups without credentials.')
+
+
+def sync_instructions(home, files):
+    state = home / '.local/state/home-manager-agents'
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name in INSTRUCTIONS:
+        target = home / name
+        stamp = state / (target.name + '.sha256')
+        if target.parent.is_symlink() or target.is_symlink() or stamp.is_symlink():
+            print(f'Kept existing link for {name}.')
+            continue
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        data = files[name].encode()
+        previous = target.read_bytes() if target.is_file() else None
+        if previous is not None and previous != data:
+            if not stamp.exists() or hashlib.sha256(previous).hexdigest() != stamp.read_text():
+                print(f'Kept local edits in {name}.')
+                continue
+        if previous != data:
+            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                new = Path(tmp) / target.name
+                new.write_bytes(data)
+                new.chmod(0o600)
+                if target.is_symlink() or (target.read_bytes() if target.exists() else None) != previous:
+                    raise SystemExit('Instructions changed during setup. Retry after reviewing them.')
+                new.replace(target)
+        digest = hashlib.sha256(data).hexdigest()
+        if not stamp.exists() or stamp.read_text() != digest:
+            stamp.write_text(digest)
+    link = home / '.codex/AGENTS.md'
+    if not link.parent.is_symlink() and not link.exists() and not link.is_symlink():
+        link.parent.mkdir(mode=0o700, exist_ok=True)
+        link.symlink_to('../AGENTS.md')
+
+
+def receive(home, payload):
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name in SOURCE:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload['source'][name])
+        sync_instructions(home, payload['instructions'])
+        installer = runpy.run_path(str(root / 'scripts/install-linux-agents'))
+        installer['main'](payload['t3'])
+    seed_aws(home, payload['aws'])
+    profile = home / '.local/state/home-manager-agents/profile'
+    settings = json.loads((home / '.t3/userdata/settings.json').read_bytes())
+    configured = settings.get('providerInstances', {}).keys() | settings.get('providers', {}).keys()
+    providers = installer['t3_providers'](profile)
+    if providers.keys() - configured:
+        raise SystemExit('Some providers could not be installed. Review the T3 environment.')
+    for command in (profile / 'bin').iterdir():
+        result = subprocess.run(['sh', '-lc', 'command -v "$1"', 'sh', command.name], capture_output=True)
+        if result.returncode:
+            raise SystemExit(f'Add ~/.local/bin to the login PATH for {command.name}.')
+    print(f'Checked the login PATH and {len(providers)} T3 instances.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('alias', help='Previously verified OpenSSH host alias')
+    parser.add_argument('--aws', action='store_true', help='Seed AWS Vault profile metadata on a fresh host')
+    args = parser.parse_args()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', args.alias):
+        parser.error('Supply a single SSH alias.')
+    root, home = Path(__file__).resolve().parents[1], Path.home()
+    providers = json.loads(subprocess.check_output(
+        ['nix', 'eval', '--offline', '--json', '--file', root / 'home/t3-linux.nix']))
+    payload = dict(source=sources(root), instructions=instructions(home),
+                   t3=t3_preferences(home / '.t3/userdata/settings.json', providers),
+                   aws=aws_metadata(home / '.aws/config') if args.aws else {})
+    ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+           '-o', 'ForwardAgent=no', '-o', 'ConnectTimeout=10', args.alias]
+    print('Checking the SSH host and Ubuntu prerequisites.', flush=True)
+    subprocess.run(ssh + ['bash -s'], input=(root / 'scripts/bootstrap-linux').read_bytes(), check=True)
+    print('Installing the portable profile.', flush=True)
+    command = 'python3 -c ' + shlex.quote(Path(__file__).read_text()) + ' --receive'
+    if subprocess.run(ssh + [command], input=json.dumps(payload).encode()).returncode:
+        raise SystemExit('Remote setup failed. Inspect the last completed step before retrying.')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--receive']:
+        receive(Path.home(), json.load(sys.stdin))
+    else:
+        main()

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $(id -u) == 0 ]]; then
+  echo "Connect as the developer account, not root." >&2
+  exit 1
+fi
+if [[ $(uname -sm) != 'Linux x86_64' ]]; then
+  echo "The remote-agents flake output targets x86_64-linux." >&2
+  exit 1
+fi
+
+packages=()
+for pair in python3:python3 git:git curl:curl xz:xz-utils tar:tar busctl:systemd; do
+  command -v "${pair%:*}" >/dev/null || packages+=("${pair#*:}")
+done
+[[ -s /etc/ssl/certs/ca-certificates.crt ]] || packages+=(ca-certificates)
+if [[ ! -S /run/user/$(id -u)/bus ]]; then
+  dpkg-query -W -f='${Status}' dbus-user-session 2>/dev/null | grep -q 'install ok installed' ||
+    packages+=(dbus-user-session)
+fi
+if (( ${#packages[@]} )); then
+  echo "Preparing Ubuntu dependencies."
+  sudo -n apt-get update -qq >/dev/null 2>&1 &&
+    sudo -n apt-get install -y --no-install-recommends "${packages[@]}" >/dev/null 2>&1 || {
+      echo "Install these dependencies on the host and retry: ${packages[*]}" >&2
+      exit 1
+    }
+fi
+if command -v nix >/dev/null || [[ -x $HOME/.nix-profile/bin/nix || -x /nix/var/nix/profiles/default/bin/nix ]]; then
+  exit 0
+fi
+if [[ -e /nix || -L /nix || -e $HOME/.nix-profile || -L $HOME/.nix-profile ]]; then
+  echo "Found a previous Nix installation. Restore its nix command first." >&2
+  exit 1
+fi
+
+# The digest is published in the versioned Nix installer for x86_64-linux.
+release=nix-2.36.1-x86_64-linux
+sha=f2e2db957cdd61d1553e1080e984044413cf46c714ce06ba2e2cc9b84297e678
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+  "https://releases.nixos.org/nix/${release%-x86_64-linux}/$release.tar.xz" -o nix.tar.xz
+echo "$sha  nix.tar.xz" | sha256sum -c --status
+tar -xf nix.tar.xz
+sudo -n install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /nix
+./"$release"/install --no-daemon --no-modify-profile >/dev/null 2>&1
+test -x "$HOME/.nix-profile/bin/nix"

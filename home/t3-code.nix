@@ -1,69 +1,14 @@
 { config, pkgs, lib, ... }:
 
 let
-  claudeProfiles = import ./claude/profiles.nix;
-  codexProfiles = import ./codex/profiles.nix;
-  organizations = import ./organizations.nix;
   userData = ".t3/userdata";
-  # Isolated profiles run through their wrapper command, and homePath points the
-  # driver at the same config directory the wrapper exports.
-  profileInstance = { driver, profiles, profile, organization }: organization // {
-    inherit driver;
-    enabled = true;
-    config = {
-      binaryPath = profile;
-      homePath = "~/${profiles.isolated.${profile}}";
-    };
-  };
-  claudeProfileInstance = instance: profileInstance (instance // {
-    driver = "claudeAgent";
-    profiles = claudeProfiles;
-  });
-  codexProfileInstance = instance: profileInstance (instance // {
-    driver = "codex";
-    profiles = codexProfiles;
-  });
   settings = (pkgs.formats.json { }).generate "t3-code-settings.json" {
     providers = {
       cursor.enabled = false;
       grok.enabled = false;
       opencode.enabled = false;
     };
-    providerInstances = {
-      claudeAgent = {
-        driver = "claudeAgent";
-        enabled = true;
-        config.binaryPath = "claude";
-      };
-      codex = {
-        driver = "codex";
-        enabled = true;
-        config.binaryPath = "codex";
-      };
-      # T3 Code downloads the agy runtime it was released against and keeps the
-      # Google sign-in in its own profile, so no binaryPath or homePath applies.
-      antigravity = {
-        driver = "antigravity";
-        enabled = true;
-      };
-      claude_spireworks = claudeProfileInstance {
-        profile = "claude-spireworks";
-        organization = organizations.spireworks;
-      };
-      claude_stackbuilders = claudeProfileInstance {
-        profile = "claude-stackbuilders";
-        organization = organizations.stackbuilders;
-      };
-      codex_spireworks = codexProfileInstance {
-        profile = "codex-spireworks";
-        organization = organizations.spireworks;
-      };
-      cursor_spireworks = organizations.spireworks // {
-        driver = "cursor";
-        enabled = true;
-        config.binaryPath = "cursor-agent";
-      };
-    };
+    providerInstances = import ./t3-personal.nix // import ./t3-organizations.nix;
   };
 in
 {

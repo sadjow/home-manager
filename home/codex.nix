@@ -8,12 +8,7 @@ let
     sandbox_mode = "danger-full-access";
     approval_policy = "never";
   };
-  # Codex can keep MCP sign-ins in the login keychain, which every profile
-  # shares, so isolated profiles keep their sign-ins in their own directory.
-  isolatedProfileSettings = toml.generate "codex-isolated-settings.toml" {
-    cli_auth_credentials_store = "file";
-    mcp_oauth_credentials_store = "file";
-  };
+  isolatedProfileSettings = toml.generate "codex-isolated-settings.toml" profiles.isolatedSettings;
   reconcileSettings = settings: directory: ''
     run ${python}/bin/python3 ${../scripts/reconcile-codex-settings.py} \
       ${settings} "$HOME/${directory}/config.toml"

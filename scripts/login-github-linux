@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+import getpass
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import warnings
+
+
+def unlocked():
+    result = subprocess.run([
+        'busctl', '--user', 'get-property', 'org.freedesktop.secrets',
+        '/org/freedesktop/secrets/aliases/default', 'org.freedesktop.Secret.Collection', 'Locked',
+    ], capture_output=True, timeout=5)
+    return result.returncode == 0 and result.stdout.strip() == b'b false'
+
+
+def unlock(daemon):
+    if unlocked():
+        return
+    warnings.simplefilter('error', getpass.GetPassWarning)
+    password = getpass.getpass('GNOME Keyring password for this Linux account (new on first use): ')
+    if not password:
+        raise SystemExit('A nonempty keyring password is required.')
+    if not (Path.home() / '.local/share/keyrings/login.keyring').exists():
+        if getpass.getpass('Confirm the new keyring password: ') != password:
+            raise SystemExit('Passwords do not match.')
+    subprocess.run([daemon, '--unlock', '--components=secrets', '--daemonize'],
+                   input=password.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   timeout=15, check=True)
+    for _ in range(30):
+        if unlocked():
+            return
+        time.sleep(0.1)
+    raise SystemExit('Unlock the login keyring and try again. GitHub sign-in has not started.')
+
+
+def signed_in(env):
+    status = subprocess.run([
+        'gh', 'auth', 'status', '--hostname', 'github.com', '--active', '--json', 'hosts',
+        '--jq', '.hosts["github.com"][] | select(.active) | (.state == "success" and .tokenSource == "keyring")',
+    ], env=env, capture_output=True, timeout=30)
+    return status.returncode == 0 and status.stdout.strip() == b'true'
+
+
+def login(runtime, hosts):
+    # gh can fall back to a file if the keyring fails mid-login.
+    # Keep the new config in private tmpfs until gh verifies the storage backend.
+    with tempfile.TemporaryDirectory(dir=runtime) as tmp:
+        env = dict(os.environ, GH_CONFIG_DIR=tmp, GH_PROMPT_DISABLED='1')
+        subprocess.run(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol',
+                        'https', '--web'], stdin=subprocess.DEVNULL, env=env, check=True)
+        if not signed_in(env):
+            raise SystemExit('GitHub CLI did not confirm secure storage. No login file was installed.')
+        hosts.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (Path(tmp) / 'hosts.yml').open('rb') as source, hosts.open('xb') as target:
+            shutil.copyfileobj(source, target)
+
+
+def main(daemon, unlock_only=False):
+    if not sys.stdin.isatty():
+        raise SystemExit('Run from a terminal or use ssh -t.')
+    os.umask(0o077)
+    os.chdir(Path.home())
+    if unlock_only:
+        unlock(daemon)
+        print('The Linux login keyring is unlocked.')
+        return
+    if any(os.getenv(k) for k in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR')):
+        raise SystemExit('An existing GitHub override is in use. Check gh auth status.')
+    runtime = Path('/run/user') / str(os.getuid())
+    if (not runtime.is_dir() or runtime.stat().st_uid != os.getuid()
+            or runtime.stat().st_mode & 0o077
+            or subprocess.check_output(['stat', '-f', '-c', '%T', runtime]).strip() != b'tmpfs'):
+        raise SystemExit('A private Linux user runtime directory on tmpfs is required.')
+    hosts = Path(os.getenv('XDG_CONFIG_HOME') or Path.home() / '.config') / 'gh/hosts.yml'
+    unlock(daemon)
+    if not hosts.exists() and not hosts.is_symlink():
+        login(runtime, hosts)
+    if not signed_in(os.environ):
+        raise SystemExit('Existing GitHub settings were preserved. Check gh auth status.')
+    if all(subprocess.run(['git', 'config', '--get-urlmatch', 'credential.helper', url],
+                          capture_output=True).returncode == 1
+           for url in ('https://github.com', 'https://gist.github.com')):
+        subprocess.run(['gh', 'auth', 'setup-git', '--hostname', 'github.com'], check=True)
+    print('GitHub CLI is signed in with the Linux keyring.')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], '--unlock-only' in sys.argv[2:])

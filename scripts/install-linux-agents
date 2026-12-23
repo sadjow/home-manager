@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def install_commands(home, profile):
+    destination = home / '.local/bin'
+    destination.mkdir(parents=True, exist_ok=True)
+    for command in sorted((profile / 'bin').iterdir()):
+        link = destination / command.name
+        if link.is_symlink() and link.readlink() == command:
+            continue
+        if link.exists() or link.is_symlink():
+            print(f'Keeping existing {link}')
+            continue
+        link.symlink_to(command)
+
+
+def configure_opencode(directory, defaults):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name in ('config.json', 'opencode.json', 'opencode.jsonc'):
+        path = directory / name
+        if path.exists() or path.is_symlink():
+            return
+    (directory / 'opencode.json').symlink_to(defaults)
+
+
+def t3_providers(profile):
+    providers = json.loads((profile / 'share/t3-providers.json').read_bytes())
+    for name, instance in providers.items():
+        config = instance.get('config', {})
+        # A standalone CLI earlier on PATH must not give the personal account a separate updater.
+        if name == instance['driver'] and 'binaryPath' in config:
+            config['binaryPath'] = str(profile / 'bin' / config['binaryPath'])
+    return providers
+
+
+def prepare_profiles(home, profile, providers):
+    for instance in providers.values():
+        config = instance.get('config', {})
+        if 'homePath' not in config:
+            continue
+        directory = home / config['homePath'].removeprefix('~/')
+        command = config['binaryPath']
+        if directory.parent != home or directory.is_symlink():
+            raise SystemExit(f'Cannot isolate {command} in {directory}')
+        directory.mkdir(mode=0o700, exist_ok=True)
+        if directory.owner() != home.owner() or directory.stat().st_mode & 0o077:
+            raise SystemExit(f'Expected a private profile directory at {directory}')
+        if not (home / '.local/bin' / command).samefile(profile / 'bin' / command):
+            raise SystemExit(f'Existing command conflicts with isolated profile {command}')
+        instructions = {'claudeAgent': '.claude/CLAUDE.md', 'codex': 'AGENTS.md'}[instance['driver']]
+        link = directory / Path(instructions).name
+        if (home / instructions).is_file() and not link.is_symlink() and not link.exists():
+            link.symlink_to(Path('..') / instructions)
+
+
+def add_providers(settings, defaults, preferences=None):
+    if settings.is_symlink():
+        raise SystemExit(f'Cannot update linked settings at {settings}')
+    settings.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    original = settings.read_bytes() if settings.exists() else None
+    current = json.loads(original) if original is not None else {}
+    instances = current.setdefault('providerInstances', {})
+    # Leave existing choices, including disabled and legacy providers, under T3's control.
+    missing = defaults.keys() - instances.keys() - current.get('providers', {}).keys()
+    additions = {key: value for key, value in (preferences or {}).items()
+                 if key in ('favorites', 'providerModelPreferences') and current.get(key) is None}
+    if not missing and not additions:
+        return
+    current.update(additions)
+    instances.update({name: defaults[name] for name in sorted(missing)})
+    with tempfile.TemporaryDirectory(dir=settings.parent) as directory:
+        new = Path(directory) / settings.name
+        with new.open('x') as out:
+            new.chmod(0o600)
+            json.dump(current, out, indent=2)
+            out.write('\n')
+        if settings.is_symlink() or (settings.read_bytes() if settings.exists() else None) != original:
+            raise SystemExit('T3 settings changed during installation. Run the installer again.')
+        new.replace(settings)
+
+
+def main(preferences=None):
+    home = Path.home()
+    profile = home / '.local/state/home-manager-agents/profile'
+    profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if profile.exists() or profile.is_symlink():
+        if not profile.is_symlink() or not profile.readlink().match('/nix/store/*-remote-agents'):
+            raise SystemExit(f'Keeping unrelated path at {profile}')
+    nix = shutil.which('nix') or home / '.nix-profile/bin/nix'
+    if not Path(nix).is_file():
+        nix = '/nix/var/nix/profiles/default/bin/nix'
+    subprocess.run([
+        nix, '--extra-experimental-features', 'nix-command flakes', 'build',
+        '--no-update-lock-file', '--out-link', profile, '.#remote-agents',
+    ], cwd=Path(__file__).resolve().parents[1], check=True)
+    configure_opencode(home / '.config/opencode', profile / 'share/opencode.json')
+    install_commands(home, profile)
+    defaults = t3_providers(profile)
+    prepare_profiles(home, profile, defaults)
+    for name, color in (preferences or {}).get('colors', {}).items():
+        if name in defaults:
+            defaults[name]['accentColor'] = color
+    add_providers(home / '.t3/userdata/settings.json', defaults, preferences)
+
+
+if __name__ == '__main__':
+    main()

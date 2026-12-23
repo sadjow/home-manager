@@ -55,11 +55,15 @@
 
   outputs = { self, nixpkgs, nixpkgs-gh, nixpkgs-ollama, nixpkgs-opencode, pi-nix, home-manager, darwin, devenv, claude-code, codex-cli, aith, skills, ... }:
     let
-      supportedSystems = [ "aarch64-darwin" ];
-
-      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
-
-      nixpkgsFor = forAllSystems (system: import nixpkgs {
+      darwinSystem = "aarch64-darwin";
+      linuxSystem = "x86_64-linux";
+      agentPackagesFor = system: {
+        ghPackage = nixpkgs-gh.legacyPackages.${system}.gh;
+        ollamaPackage = nixpkgs-ollama.legacyPackages.${system}.ollama;
+        opencodePackage = nixpkgs-opencode.legacyPackages.${system}.opencode;
+        piPackage = pi-nix.packages.${system}.default;
+      };
+      nixpkgsFor = nixpkgs.lib.genAttrs [ darwinSystem linuxSystem ] (system: import nixpkgs {
         inherit system;
         config = {
           allowUnfree = true;
@@ -71,7 +75,11 @@
       });
     in
     {
-      checks = forAllSystems (system:
+      packages.${linuxSystem}.remote-agents = import ./home/remote-agents.nix (
+        agentPackagesFor linuxSystem // { pkgs = nixpkgsFor.${linuxSystem}; }
+      );
+
+      checks = nixpkgs.lib.genAttrs [ darwinSystem ] (system:
         let
           pkgs = nixpkgsFor.${system};
         in
@@ -231,17 +239,14 @@
         });
 
       homeConfigurations."sadjow" = home-manager.lib.homeManagerConfiguration {
-        pkgs = nixpkgsFor."aarch64-darwin";
+        pkgs = nixpkgsFor.${darwinSystem};
 
         modules = [
           ./home.nix
           { _module.args.devenv = devenv; }
           { _module.args.aith = aith; }
           { _module.args.skills = skills; }
-          { _module.args.ghPackage = nixpkgs-gh.legacyPackages."aarch64-darwin".gh; }
-          { _module.args.ollamaPackage = nixpkgs-ollama.legacyPackages."aarch64-darwin".ollama; }
-          { _module.args.opencodePackage = nixpkgs-opencode.legacyPackages."aarch64-darwin".opencode; }
-          { _module.args.piPackage = pi-nix.packages."aarch64-darwin".default; }
+          { _module.args = agentPackagesFor darwinSystem; }
         ];
       };
 
