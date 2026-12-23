@@ -39,7 +39,7 @@ key or environment variable for this. The authored `permissions.defaultMode` is
 selectable after switching to a stricter mode, and `skipDangerousModePermissionPrompt`,
 which the CLI records once the warning dialog is accepted, stays in the runtime file.
 
-The VS Code, Cursor, and Windsurf extensions launch their own bundled binary and read
+The VS Code and Cursor extensions launch their own bundled binary and read
 `claudeCode.allowDangerouslySkipPermissions` from the editor's user settings instead.
 Each activation sets it to `true` in those `settings.json` files through
 `home/editor-setting.nix` and `scripts/set-jsonc-setting.js`, which uses the pinned `jsonc-parser` from

@@ -2,7 +2,7 @@
 
 let
   # Editor extensions launch their bundled Claude binary, so the wrapper's flag never reaches them.
-  claudeExtensionEditors = [ "Code" "Cursor" "Windsurf" ];
+  claudeExtensionEditors = [ "Code" "Cursor" ];
   # Claude Code never prunes its per-session debug logs, so the wrapper does.
   debugLogRetentionDays = 14;
   setEditorSetting = import ./editor-setting.nix { inherit pkgs lib; };
