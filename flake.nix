@@ -129,6 +129,8 @@
           agent-skills = pkgs.runCommand "agent-skills-check" {
             nativeBuildInputs = [
               pkgs.bash
+              pkgs.git
+              (pkgs.python3.withPackages (packages: [ packages.pyyaml ]))
               pkgs.coreutils
               pkgs.findutils
               pkgs.gnugrep
@@ -139,6 +141,7 @@
             chmod -R u+w source
             cd source
             bash scripts/check-agent-skills
+            python3 tests/test_agent_harness.py
             touch "$out"
           '';
 

@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Install reviewed project workflows or stage a private trial locally."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import yaml
+
+
+MANIFEST = '.agents/catalog.json'
+LOCK = '.agents/catalog.lock.json'
+PRIVATE = Path.home() / '.config/skills-private'
+NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, 'Duplicate catalog field.')
+        result[key] = value
+    return result
+
+
+def read_json(data):
+    value = json.loads(data, object_pairs_hook=unique)
+    require(isinstance(value, dict), 'Expected a JSON object.')
+    return value
+
+
+def local(root, relative):
+    path = root / relative
+    for parent in path.relative_to(root).parents:
+        directory = root / parent
+        require(not directory.is_symlink() and (not directory.exists() or directory.is_dir()),
+                'Expected a real parent directory.')
+    return path
+
+
+def read_file(root, relative):
+    path = local(root, relative)
+    require(not path.is_symlink() and path.is_file(), f'Expected a regular file at {relative}.')
+    return path.read_bytes()
+
+
+def check_name(name):
+    require(NAME.fullmatch(name) and len(name) <= 64, 'Expected a lowercase, hyphenated skill name.')
+
+
+def extras(files):
+    require(isinstance(files, list) and all(isinstance(f, str) and re.fullmatch(
+        r'(?:scripts|references|assets)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*|agents/openai\.yaml', f)
+        for f in files), 'List individual package files under scripts, references or assets, or agents/openai.yaml.')
+    return files
+
+
+def pinned_reader(catalog, selection):
+    catalog = catalog.resolve()
+    require(catalog.is_dir() and not catalog.is_relative_to(PRIVATE.resolve()),
+            'Select a separate organization checkout.')
+    revision = selection['revision']
+
+    def git(*args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        env['GIT_NO_LAZY_FETCH'] = '1'
+        result = subprocess.run(['git', '--no-replace-objects', *args], cwd=catalog,
+                                capture_output=True, env=env)
+        require(result.returncode == 0, 'Cannot read the pinned catalog revision locally.')
+        return result.stdout
+
+    require(Path(git('rev-parse', '--show-toplevel').decode().strip()) == catalog,
+            'Use the root of the catalog repository.')
+    require(git('cat-file', '-t', revision) == b'commit\n', 'Pin a Git commit.')
+
+    def read(relative, optional=False):
+        record = git('ls-tree', '-z', revision, '--', relative)
+        if optional and not record:
+            return None
+        header, _, name = record.partition(b'\t')
+        mode = header.split(b' ')[0]
+        require(name == relative.encode() + b'\0' and mode in (b'100644', b'100755'),
+                f'Expected a regular file at the pinned revision for {relative}.')
+        return mode.decode(), git('cat-file', 'blob', header.split()[-1])
+
+    identity = read_json(read('catalog.json')[1])
+    require(identity.get('catalog') == selection['catalog'], 'Wrong organization catalog.')
+    return read
+
+
+def validate(selection):
+    require(set(selection) == {'catalog', 'revision', 'skills'} and
+            isinstance(selection['catalog'], str) and re.fullmatch(r'[\w.-]+/[\w.-]+', selection['catalog']) and
+            isinstance(selection['revision'], str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', selection['revision']) and
+            isinstance(selection['skills'], dict), 'Expected catalog, full Git revision and skills.')
+    for name, spec in selection['skills'].items():
+        check_name(name)
+        require(isinstance(spec, dict) and spec.get('mode') in
+                ('always', 'auto', 'paths', 'action', 'manual', 'off'), 'Unknown activation mode.')
+        mode = spec['mode']
+        allowed = {'mode'} if mode in ('always', 'off') else {'mode', 'files'}
+        if mode == 'paths':
+            allowed.add('paths')
+            paths = spec.get('paths')
+            require(isinstance(paths, list) and paths and all(isinstance(v, str) and
+                    re.fullmatch(r'[a-zA-Z0-9_./*?{},!@+-]+', v) and
+                    not v.startswith('/') and '..' not in Path(v).parts for v in paths),
+                    'Use relative path globs.')
+        if mode == 'action':
+            allowed.add('when')
+            when = spec.get('when')
+            require(isinstance(when, str) and when.strip() and len(when.splitlines()) == 1 and
+                    '<!--' not in when, 'Supply a single action condition.')
+        require(not set(spec) - allowed, 'Unexpected selection field.')
+        extras(spec.get('files', []))
+
+
+def package_paths(selection):
+    paths = set()
+    for name, spec in selection['skills'].items():
+        if spec['mode'] in ('off', 'always'):
+            continue
+        paths.add(f'.claude/skills/{name}')
+        for path in ['SKILL.md', *spec.get('files', [])]:
+            paths.add(f'.agents/skills/{name}/{path}')
+        if spec['mode'] == 'manual':
+            paths.add(f'.agents/skills/{name}/agents/openai.yaml')
+    return paths
+
+
+def read_skill(data, name):
+    match = re.fullmatch(r'---\n(.+?)\n---\n(.*)', data.decode().replace('\r\n', '\n'), re.S)
+    require(match, 'Expected SKILL.md with YAML frontmatter.')
+    header, body = match.groups()
+    fields = yaml.safe_load(header)
+    require(isinstance(fields, dict) and fields.get('name') == name and
+            isinstance(fields.get('description'), str) and fields['description'].strip() and body.strip(),
+            'Check the skill name, description and body.')
+    return fields, body
+
+
+def markdown(fields, body):
+    return ('---\n' + yaml.safe_dump(fields, allow_unicode=True, sort_keys=False) + '---\n' + body).encode()
+
+
+def package(name, spec, read):
+    files = {path: read(path) for path in ['SKILL.md', *spec.get('files', [])]}
+    fields, body = read_skill(files['SKILL.md'][1], name)
+    mode = spec['mode']
+    adapter = 'agents/openai.yaml'
+    config = yaml.safe_load(files[adapter][1]) if adapter in files else {}
+    require(isinstance(config, dict) and isinstance(config.get('policy', {}), dict),
+            'Check the Codex skill policy.')
+    if mode == 'manual':
+        require(fields.get('user-invocable', True) is True, 'Claude skill excludes manual invocation.')
+        fields['disable-model-invocation'] = True
+        config.setdefault('policy', {})['allow_implicit_invocation'] = False
+        files[adapter] = ('100644', yaml.safe_dump(config, allow_unicode=True).encode())
+    else:
+        require(not fields.get('disable-model-invocation') and
+                config.get('policy', {}).get('allow_implicit_invocation', True),
+                'Use manual mode for an explicit-only skill.')
+    if mode == 'paths':
+        fields['paths'] = spec['paths']
+    if mode in ('manual', 'paths'):
+        files['SKILL.md'] = ('100644', markdown(fields, body))
+    return files
+
+
+def discovery(name, files):
+    entries = {f'.agents/skills/{name}/{path}': data for path, data in files.items()}
+    entries[f'.claude/skills/{name}'] = ('120000', f'../../.agents/skills/{name}'.encode())
+    return entries
+
+
+START = '<!-- agent-harness:begin -->'
+END = '<!-- agent-harness:end -->'
+
+
+def project_files(selection, read):
+    files, routes = {}, []
+    for name, spec in sorted(selection['skills'].items()):
+        mode = spec['mode']
+        if mode == 'off':
+            continue
+        if mode == 'always':
+            text = read(f'instructions/{name}.md')[1].decode().strip()
+            require(text and START not in text and END not in text, 'Invalid instruction fragment.')
+            routes.append(text)
+            continue
+        adapter = 'agents/openai.yaml'
+        if adapter not in spec.get('files', []):
+            require(not read(f'skills/{name}/{adapter}', optional=True),
+                    f'Include the existing {adapter} explicitly for {name}.')
+        files.update(discovery(name, package(name, spec, lambda path: read(f'skills/{name}/{path}'))))
+        if mode == 'paths':
+            patterns = ', '.join(f'`{p}`' for p in spec['paths'])
+            routes.append(f'- When working on {patterns}, use `{name}`.')
+        if mode == 'action':
+            routes.append(f"- When {spec['when']}, use `{name}`.")
+    block = '\n\n'.join([START, *routes, END]) if routes else ''
+    return files, block
+
+
+def instruction_parts(data):
+    require(data.count(START) == data.count(END) <= 1, 'Conflicting instruction markers.')
+    prefix, _, remainder = data.partition(START)
+    if not remainder:
+        return prefix, '', ''
+    body, end, suffix = remainder.partition(END)
+    require(end, 'Misplaced instruction markers.')
+    return prefix, START + body + END, suffix
+
+
+def fingerprint(file):
+    mode, data = file
+    return mode + ':' + hashlib.sha256(data).hexdigest()
+
+
+def current(path):
+    if path.is_symlink():
+        return '120000', os.fsencode(os.readlink(path))
+    if not path.exists():
+        return None
+    require(path.is_file(), 'Refusing to replace a directory or special file.')
+    return ('100755' if path.stat().st_mode & 0o111 else '100644'), path.read_bytes()
+
+
+def write(path, previous, desired):
+    if previous == desired:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if desired is None:
+        require(current(path) == previous, 'File changed during sync.')
+        path.unlink()
+        return
+    mode, data = desired
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        new = Path(temp) / 'entry'
+        if mode == '120000':
+            new.symlink_to(os.fsdecode(data))
+        else:
+            new.write_bytes(data)
+            permissions = int(mode[-3:], 8)
+            if previous and previous[0] != '120000':
+                permissions = (path.stat().st_mode & 0o666) | (permissions & 0o111)
+            new.chmod(permissions)
+        require(current(path) == previous, 'File changed during sync.')
+        new.replace(path)
+
+
+def sync(catalog=None):
+    root = Path.cwd()
+    selection = read_json(read_file(root, MANIFEST))
+    validate(selection)
+    lock = local(root, LOCK)
+    require(not lock.is_symlink(), 'Refusing a linked lock file.')
+    original = current(lock)
+    old, previous = {}, {}
+    if original:
+        previous = read_json(original[1])
+        validate(previous['selection'])
+        old = previous['files']
+        require(isinstance(old, dict) and set(old) == package_paths(previous['selection']),
+                'Lock file does not match the previous selection.')
+        if not catalog:
+            require(previous['selection'] == selection, 'Catalog selection changed. Sync again.')
+    else:
+        require(catalog, 'Missing lock file. Sync first.')
+
+    actual = {}
+    for name in sorted(old):
+        file = current(local(root, name))
+        require(file and fingerprint(file) == old[name], f'Local changes in {name}. Review before syncing.')
+        actual[name] = file
+
+    for name, spec in selection['skills'].items():
+        base = f'.agents/skills/{name}'
+        for entry in (f'{base}/SKILL.md', f'{base}/agents/openai.yaml', f'.claude/skills/{name}'):
+            if entry not in old:
+                path = local(root, entry)
+                require(not path.exists() and not path.is_symlink(), f'Unmanaged skill conflict at {entry}.')
+
+    claude = local(root, 'CLAUDE.md')
+    adapter = current(claude)
+    if adapter:
+        require(adapter == ('120000', b'AGENTS.md') or
+                (adapter[0] != '120000' and b'@AGENTS.md' in adapter[1].splitlines()),
+                'Keep your Claude instructions and add @AGENTS.md on its own line.')
+    agents = local(root, 'AGENTS.md')
+    require(not agents.is_symlink(), 'Refusing a linked AGENTS.md.')
+    before = current(agents)
+    prefix, block, suffix = instruction_parts(before[1].decode() if before else '# AGENTS.md\n')
+    require((hashlib.sha256(block.encode()).hexdigest() if block else None) == previous.get('instructions'),
+            'Review changes to the generated instructions in AGENTS.md.')
+    if not catalog:
+        require(adapter and agents.is_file(), 'Missing project instruction adapter.')
+        return
+    desired, updated = project_files(selection, pinned_reader(catalog, selection))
+    for name in desired.keys() - old.keys():
+        destination = local(root, name)
+        require(not destination.exists() and not destination.is_symlink(), f'Existing file at {name}.')
+    state = dict(selection=selection, files={name: fingerprint(file) for name, file in desired.items()})
+    if updated:
+        state['instructions'] = hashlib.sha256(updated.encode()).hexdigest()
+        if not block:
+            prefix = prefix.rstrip('\n') + '\n\n'
+            suffix = '\n'
+    for name in sorted(desired.keys() | old.keys()):
+        write(local(root, name), actual.get(name), desired.get(name))
+    write(agents, before, (before[0] if before else '100644', (prefix + updated + suffix).encode()))
+    if not adapter:
+        write(claude, None, ('100644', b'@AGENTS.md\n'))
+    write(lock, original, ('100644', (json.dumps(state, indent=2, sort_keys=True) + '\n').encode()))
+
+
+def stage_private(args):
+    check_name(args.name)
+    source = PRIVATE / 'skills' / args.name
+    require(not source.is_symlink() and not source.parent.is_symlink(), 'Expected a private skill directory.')
+    output = args.destination.absolute()
+    require(not output.exists() and not output.is_symlink(), 'Choose a new destination.')
+    output = output.resolve()
+    require(output.parent.is_dir() and not output.is_relative_to(PRIVATE.resolve()) and
+            not any((folder / '.git').exists() or (folder / '.git').is_symlink() or
+                    folder.name == 'skills' or folder.name.startswith(('.agents', '.codex', '.claude', '.cursor'))
+                    for folder in output.parents), 'Use an existing parent outside repositories and agent directories.')
+
+    def read(path):
+        data = read_file(source, path)
+        return ('100755' if os.access(source / path, os.X_OK) else '100644'), data
+
+    files = extras(args.include)
+    if args.command == 'trial':
+        if args.mode == 'auto' and 'agents/openai.yaml' not in files:
+            require(not local(source, 'agents/openai.yaml').exists(),
+                    'Include the existing agents/openai.yaml to test automatic activation.')
+        bundle = package(args.name, {'mode': args.mode, 'files': files}, read)
+        entries = discovery(args.name, bundle)
+        entries['AGENTS.md'] = ('100644', b'# Private skill trial\n')
+        entries['CLAUDE.md'] = ('100644', b'@AGENTS.md\n')
+        output.mkdir(mode=0o700)
+        for relative, file in entries.items():
+            write(output / relative, None, file)
+        return
+
+    require(output.suffix == '.zip' and 'agents/openai.yaml' not in files,
+            'Use a .zip destination and portable support files for Claude.')
+    fields, body = read_skill(read_file(source, 'SKILL.md'), args.name)
+    portable = {k: v for k, v in fields.items() if k in ('name', 'description', 'license', 'compatibility', 'metadata')}
+    contents = {'SKILL.md': markdown(portable, body)}
+    contents.update({path: read_file(source, path) for path in files})
+    with output.open('xb') as destination:
+        os.fchmod(destination.fileno(), 0o600)
+        with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            for path, data in contents.items():
+                archive.writestr(f'{args.name}/{path}', data)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='agent-harness', description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    install = commands.add_parser('sync', help='Apply the project selection from a local Git catalog')
+    install.add_argument('catalog', type=Path)
+    commands.add_parser('check', help='Check the committed project snapshot offline')
+    trial = commands.add_parser('trial', help='Create a private Codex and Claude Code test directory')
+    trial.add_argument('--mode', choices=('manual', 'auto'), default='manual')
+    archive = commands.add_parser('claude-zip', help='Package a private skill locally for Claude.ai')
+    for command in (trial, archive):
+        command.add_argument('name')
+        command.add_argument('destination', type=Path)
+        command.add_argument('--include', action='append', default=[], metavar='RELATIVE_FILE')
+    args = parser.parse_args()
+    if args.command in ('trial', 'claude-zip'):
+        os.umask(0o077)
+        stage_private(args)
+    else:
+        sync(args.catalog if args.command == 'sync' else None)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
+        sys.exit('Cannot read or write the requested package. Check its paths, permissions, JSON and YAML.')
