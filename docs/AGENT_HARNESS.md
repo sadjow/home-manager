@@ -68,8 +68,13 @@ when their generated state and test data are separate.
 
 ## Maintain personal workflows
 
-Use `evolve-agent-harness` to retain lessons and `improve-project-agent-harness`
-for a project audit. Follow the [catalog publication workflow](../.agents/skills/manage-agent-harness/SKILL.md#maintain-and-publish-skills)
+Before the first edit to each project in a task, tell the user in chat which
+project will change, what you plan to do and why. Existing permissions still
+apply. A read-only inspection needs no edit notice.
+
+Use `improve-project-agent-harness` for project audits and before creating
+or editing agent instructions. Use `evolve-agent-harness` to retain lessons.
+Follow the [catalog publication workflow](../.agents/skills/manage-agent-harness/SKILL.md#maintain-and-publish-skills)
 when preparing a release. An experiment can stay private indefinitely.
 
 The [Linux harness](../flake.nix) includes both maintenance skills and

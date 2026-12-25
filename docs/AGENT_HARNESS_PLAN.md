@@ -111,8 +111,7 @@ original scopes.
 1. [Project commands](AGENT_HARNESS.md#scope-project-commands) follow the
    checkout's environment and package manager. The shared rule protects
    commands that regenerate the same worktree state. No team repository
-   needed an edit. Identify the target project and proposed change with the
-   user before editing its setup instructions.
+   needed an edit.
 2. [Engineering](../home/instructions/engineering.md) keeps the general
    rule for writes and relative commands. The existing `reorderable-list-ux`
    skill owns the examples. The Linux harness now includes it and
@@ -148,6 +147,29 @@ Authoring references checked for this review include the
 [Agent Skills format](https://agentskills.io/specification),
 [Codex skill discovery](https://learn.chatgpt.com/docs/build-skills) and
 [Claude skill authoring guidance](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices).
+
+## Project changes and instruction edits
+
+The [portable rules](../home/instructions/safety.md) cover the first edit to
+each project in a task. Name the project in chat and explain the change and
+its purpose before editing. One notice can cover several named projects.
+If another project comes into scope, announce it before its first edit.
+Read-only work and existing approval requirements are unchanged.
+
+Keep essential rules and links in the entrypoint, project details in project
+docs and conditional workflows in skills. The [personal profiles](../home/instructions/personal.md)
+on Mac and Linux also route instruction creation and edits to
+`improve-project-agent-harness`. Previously only audits had that route.
+The portable export works without the personal skill. The writing-only
+export stays separate.
+
+Both hosts matched their rendered instructions. On each host, fresh test
+homes showed the rules in two Codex profiles and skill discovery in three
+Claude Code profiles. Each installed Claude Code profile imported the
+personal instructions once. In a disposable copy, a Codex agent without
+the conversation history reported announcing the edit and consulting the
+skill before changing the project’s `AGENTS.md`. The only change was a link
+to this plan. This example does not guarantee compliance in future sessions.
 
 ## Next decisions and recovery
 
