@@ -105,7 +105,12 @@
             portableSkills = map (name: {
               name = "share/skills/${name}";
               path = "${skills}/skills/${name}";
-            }) [ "evolve-agent-harness" "github-media-attachments" ];
+            }) [
+              "evolve-agent-harness"
+              "github-media-attachments"
+              "improve-project-agent-harness"
+              "reorderable-list-ux"
+            ];
           in pkgs.linkFarm "remote-harness" (commands ++ portableSkills);
 
         remote-agents = import ./home/remote-agents.nix (
@@ -116,6 +121,7 @@
       checks = nixpkgs.lib.genAttrs [ darwinSystem ] (system:
         let
           pkgs = nixpkgsFor.${system};
+          linuxHarness = self.packages.${linuxSystem}.remote-harness.entries;
         in
         {
           claude-settings = pkgs.runCommand "claude-settings-check" {
@@ -175,6 +181,9 @@
             chmod -R u+w source
             cd source
             bash scripts/check-agent-skills
+            # Validate the selected sources without building Linux executables on the Mac.
+            test -s ${linuxHarness."share/skills/reorderable-list-ux"}/SKILL.md
+            test -s ${linuxHarness."share/skills/improve-project-agent-harness"}/SKILL.md
             python3 tests/test_agent_harness.py
             python3 tests/test_linux_agents.py
             python3 tests/test_provision_linux.py

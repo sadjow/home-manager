@@ -101,23 +101,53 @@ repositories, other accounts, VM provisioning and the Nix store.
   had no managed private links after activation. Local recovery records remain
   outside this public repository.
 
-## Candidates for a smaller instruction set
+## Instruction review, 2026-12-25
 
-Keep authorization, privacy, evidence standards, the accessibility baseline
-and the AWS read-only default in the instructions that apply to each account.
-Keep required outcomes in tests and permissions where possible. Review these
-changes separately before moving any existing guidance.
+The Mac and Linux projections each dropped 104 words. The portable export
+dropped 58. Authorization, privacy, evidence, accessibility, the AWS
+read-only default and communication preferences still apply at their
+original scopes.
 
-1. Put package manager choice and environment commands in the projects that
-   own them. Keep the concurrency warning where a shared development shell
-   writes generated state.
-2. Keep the general stale-write rule in [engineering](../home/instructions/engineering.md).
-   Move the detailed ordering example into the reorderable list workflow
-   after verifying that it is available on every intended host.
-3. Keep editing authority and the private publishing restriction in
-   [personal guidance](../home/instructions/personal.md). Move the steps for
-   updating and publishing skills into the harness workflow and each catalog's
-   repository guide. Test both a matching task and an unrelated one.
+1. [Project commands](AGENT_HARNESS.md#scope-project-commands) follow the
+   checkout's environment and package manager. The shared rule protects
+   commands that regenerate the same worktree state. No team repository
+   needed an edit. Identify the target project and proposed change with the
+   user before editing its setup instructions.
+2. [Engineering](../home/instructions/engineering.md) keeps the general
+   rule for writes and relative commands. The existing `reorderable-list-ux`
+   skill owns the examples. The Linux harness now includes it and
+   `improve-project-agent-harness` from the same pinned catalog as the Mac.
+   Check discovery before removing instructions on future hosts, since a
+   failed installation can leave updated instructions without a skill.
+3. [Personal guidance](../home/instructions/personal.md) retains editing
+   authority, the scope of authorized pushes and the private destination
+   restriction. The [maintenance skill](../.agents/skills/manage-agent-harness/SKILL.md#maintain-and-publish-skills)
+   covers validation, publication and downstream adoption. Each catalog
+   owns its contributor checks.
+
+The Nix check failed on the missing Linux skill before the selection changed.
+On each host, temporary homes linked to the installed public skills showed
+both skills in two Codex and three Claude Code discovery checks. Both clients
+found the project maintenance skill in a test checkout and omitted it in
+an unrelated checkout. These checks exercise discovery. They do not measure
+automatic selection in live sessions.
+
+The reviewed commands are active on both hosts. The Mac switch used an
+isolated copy that preserved the active Git module and writing preferences.
+The VM received only the harness refresh. The base and Rex profiles stayed
+on their previous revisions. The rendered instructions matched each host,
+and disposable homes passed opt-in, opt-out with a temporarily missing
+skill file, owner-only permissions and manual invocation policy checks.
+
+A separate read-only walkthrough covered shared and independent worktrees,
+pnpm, a stale reorder, alphabetical sorting, commit-only authorization,
+unverified private destinations and a team-specific lesson. No catalog
+publication or account change was part of the walkthrough.
+
+Authoring references checked for this review include the
+[Agent Skills format](https://agentskills.io/specification),
+[Codex skill discovery](https://learn.chatgpt.com/docs/build-skills) and
+[Claude skill authoring guidance](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices).
 
 ## Next decisions and recovery
 

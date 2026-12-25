@@ -52,6 +52,32 @@ for the task. Do not paste personal guidance into a shared project. The
 [Claude account settings](https://support.claude.com/en/articles/10185728-use-claude-s-personalization-features)
 apply across that account. Separate accounts require separate configuration.
 
+## Scope project commands
+
+Use the setup instructions, package manager declaration, lockfile and CI
+commands for the checkout you are working in. If they disagree, check the
+workspace or subproject that owns the command before installing dependencies.
+Keep the exact invocation in that project's `AGENTS.md` or linked setup guide.
+
+For a project that uses Yarn inside devenv, a suitable project rule is
+“Run tests with `devenv shell -- yarn test`. Serialize `devenv shell` calls
+in this worktree because they regenerate shared state.” A project using
+direnv can document how to enter its environment once. A project declaring
+npm or pnpm keeps its own commands. Independent worktrees can run in parallel
+when their generated state and test data are separate.
+
+## Maintain personal workflows
+
+Use `evolve-agent-harness` to retain lessons and `improve-project-agent-harness`
+for a project audit. Follow the [catalog publication workflow](../.agents/skills/manage-agent-harness/SKILL.md#maintain-and-publish-skills)
+when preparing a release. An experiment can stay private indefinitely.
+
+The [Linux harness](../flake.nix) includes both maintenance skills and
+`reorderable-list-ux`. That skill covers saving manual moves, stale controls
+and conflicting edits. Sorting by a field does not need it. The portable
+export keeps the general write and concurrency rules even in a session
+without any personal skills.
+
 ## Select private skills
 
 Maintain the private checkout at `~/.config/skills-private` outside Home Manager.
