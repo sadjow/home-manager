@@ -91,6 +91,16 @@ in {
   home.packages = lib.attrValues tools.commands;
   home.file = publicSkillFiles // upstreamSkillFiles;
 
+  # The account and marketplace selection stays on the host, outside the store.
+  launchd.agents.agent-plugin-updates = {
+    enable = true;
+    config = {
+      ProgramArguments = [ (lib.getExe tools.commands.agent-harness) "update-plugins" ];
+      EnvironmentVariables.PATH = "${lib.makeBinPath [ pkgs.codex pkgs.git ]}:/usr/bin:/bin";
+      StartInterval = 86400;
+    };
+  };
+
   # Discover private content only at activation, outside Nix evaluation and the store.
   home.activation.privateAgentSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     run ${lib.getExe tools.commands.agent-private-skills}

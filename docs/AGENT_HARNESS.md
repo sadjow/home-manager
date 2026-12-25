@@ -23,6 +23,149 @@ skill names, real hosts, secrets, connection receipts and account-specific
 selections elsewhere. A developer's personal installation must never be needed
 to build or use a team project.
 
+## Choose a delivery path
+
+A skill owns a workflow. An optional plugin bundles related skills. A
+marketplace lists plugins. Keep always-loaded instructions small and
+maintain account preferences separately. A plugin install does not make
+a rule apply on every request.
+
+| Audience | Source and adoption |
+| --- | --- |
+| Personal, reusable | [Public skills](https://github.com/sadjow/skills) installed individually or selected in the personal marketplace |
+| Personal, unpublished | Local trial, private plugin ZIP, or a separately approved private personal marketplace with its own access |
+| One organization | An organization-owned private catalog and marketplace with independent maintainers and permissions |
+| A specific project | [Pinned project selection](#share-a-workflow-through-an-organization) with the files available in every clone |
+
+Use a distinct marketplace name per owner. The [public marketplace](https://github.com/sadjow/agent-plugins)
+appears as `sadjow-plugins` in both clients. The source catalog owns the
+[release procedure](https://github.com/sadjow/skills/blob/main/docs/plugins.md).
+Follow the [plan](AGENT_HARNESS_PLAN.md#plugin-distribution)
+for rollout status. Keep just one delivery method per skill per profile.
+The Mac already links the pinned public skills. Installing the same plugins
+there can produce duplicates. A plugin release leaves the Nix pin unchanged.
+
+### Local and VM installation
+
+Start with an empty test profile and run the commands for the desired
+client. For a local preview, set `market` to the generated directory.
+
+```sh
+market=https://github.com/sadjow/agent-plugins.git
+
+codex plugin marketplace add "$market"
+codex plugin add personal-context@sadjow-plugins
+codex plugin list --marketplace sadjow-plugins --json
+
+claude plugin marketplace add "$market"
+claude plugin install personal-context@sadjow-plugins
+claude plugin list --json
+```
+
+Start a fresh session. Confirm the expected names in one profile and
+their absence in another. Try a matching task, a nearby task and a request
+that should not select a skill. Explicitly invoke a writing skill in a
+profile that installed `personal-writing`. Remove or disable a test plugin
+with `codex plugin remove personal-context@sadjow-plugins` or
+`claude plugin disable personal-context@sadjow-plugins`. A separate project
+copy or Home Manager link remains available.
+
+For ongoing updates, register an approved Git URL instead of a local
+preview. In [Claude Code](https://code.claude.com/docs/en/plugins/install)
+choose the marketplace's auto-update setting for that account. In Codex,
+install the desired plugins first, then opt a **Git marketplace** into
+refresh on this machine. A refresh affects the enrolled marketplace as a
+whole. Plugin installation stays with the client.
+
+Keep the local file `~/.config/agent-harness/plugin-updates` at mode 600.
+Use one line per profile and marketplace. Supply exactly the HTTPS source
+registered in that profile. This example opts the default Codex profile
+into updates for the public marketplace.
+
+```text
+codex sadjow-plugins https://github.com/sadjow/agent-plugins.git
+```
+
+Run `agent-harness update-plugins` to test. The command checks all sources
+against Codex before refreshing any of them. It runs
+`codex plugin marketplace upgrade NAME` in each selected home.
+It never adds a marketplace or installs a plugin by name.
+Refreshes run in order and can partially succeed on a
+network failure. Check each affected profile before retrying. Delete a line
+to stop future refreshes. A missing or empty selection runs no client.
+
+After Mac activation the [launch agent](../home/agent-skills.nix) checks
+once per day while the user session is active. For a Linux VM with the
+updated harness, use the same command manually or install these two user
+units in `~/.config/systemd/user/` after making a local selection.
+
+`agent-plugin-updates.service`
+
+```ini
+[Unit]
+Description=Refresh selected Codex plugin marketplaces
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/agent-harness update-plugins
+```
+
+`agent-plugin-updates.timer`
+
+```ini
+[Unit]
+Description=Check enrolled Codex marketplaces daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Run `systemctl --user daemon-reload`, then
+`systemctl --user enable --now agent-plugin-updates.timer`.
+Check `systemctl --user list-timers`.
+Use `systemctl --user disable --now agent-plugin-updates.timer` to stop it.
+The VM keeps its own choices and Git access. Never copy a Mac credential
+store or personal selection to provision a team machine.
+
+### Cloud plugin enrollment
+
+- **Personal Claude.** In [Plugins](https://claude.ai/plugins), use
+  **Add marketplace** with an approved GitHub repository, then choose
+  **Sync automatically** and install only the desired plugins. A private
+  source requires GitHub access. Check the selected account and a fresh
+  [Claude Code cloud session](https://code.claude.com/docs/en/plugins/install).
+  [Claude's marketplace guide](https://claude.com/docs/plugins/overview)
+  describes the personal switch.
+- **Personal ChatGPT and Codex Cloud.** Download the desired
+  [plugin ZIP](https://github.com/sadjow/agent-plugins/releases/latest).
+  When available, choose **Add ZIP file** in the intended account.
+  Import each desired version separately.
+  A [personal ZIP import](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+  is a copy without ongoing updates. Verify the plugin in a
+  [Codex Cloud chat](https://learn.chatgpt.com/docs/plugins#check-a-plugin-in-an-existing-codex-cloud-chat).
+  Retain the [private trial](#cloud-accounts) option for a client without
+  plugin import.
+- **Claude Team or Enterprise.** A workspace owner connects the GitHub App
+  to the organization's private or internal repository. Choose initial
+  availability and opt into [default branch webhook sync](https://claude.com/docs/plugins/org-sync).
+  Check the [team's plugin policy](https://support.claude.com/en/articles/13837433-manage-plugins-for-your-organization)
+  before setting defaults or requiring a plugin.
+- **Managed OpenAI workspace.** An administrator imports the organization's
+  GitHub marketplace. [Marketplace management](https://learn.chatgpt.com/docs/enterprise/plugin-management)
+  supports daily sync and **Sync now**. Check individual import results,
+  access and installation policy. An invalid update can leave an old version
+  available. Retire access explicitly when removing a plugin.
+
+Account enrollment, sync, installation, discovery and model behavior are
+separate checks. Use synthetic examples for the first cloud test. Keep
+genuinely private experiments out of managed accounts and organization
+catalogs, even if only one member would initially see the plugin.
+
 ## Change my instructions
 
 Edit the Markdown fragments in [home/instructions](../home/instructions).
@@ -148,12 +291,13 @@ private checkout or the Mac's selection to the VM.
 
 Use fresh paths outside repositories and agent discovery directories. The
 commands use only the named private skill and individual support files that
-you choose. Neither command uploads or publishes anything.
+you choose. These commands keep all files local.
 
 ```sh
 parent=$(mktemp -d "$HOME/agent-trial.XXXXXXXX")
 agent-harness trial my-checklist "$parent/lab" --include references/check.md
 agent-harness claude-zip my-checklist "$parent/my-checklist.zip" --include references/check.md
+agent-harness plugin-zip my-checklist "$parent/plugin.zip" --include references/check.md
 ```
 
 The trial is a snapshot with native discovery paths for both clients. Open
@@ -164,6 +308,14 @@ files by default. If the skill has a Codex adapter, pass
 `--include agents/openai.yaml` to keep its metadata. A manual trial warns
 when it substitutes a minimal explicit-invocation policy. An automatic trial
 requires the existing adapter and rejects a manual-only policy.
+
+Use `plugin-zip` to package one skill for a personal plugin trial. It uses
+the same manual default, opt-in support files and activation checks as
+`trial`. The root contains a Claude-compatible plugin manifest. To try a
+new version, pass `--version 0.2.0` and choose a new ZIP path. Check the
+contents before importing it. ZIP files are readable by anyone who gets
+a copy. Use `claude-zip` for the separate Claude.ai skill uploader. Its
+portable format omits the coding clients' invocation controls.
 
 For a personal experiment next to a team project, run
 `claude --add-dir "$parent/lab"` from the project for that session. For

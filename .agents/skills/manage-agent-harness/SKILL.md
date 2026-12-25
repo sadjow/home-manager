@@ -20,6 +20,9 @@ trigger it. Follow the matching procedure in [the operating guide](../../../docs
 - For shared work, check the project's selection and the organization commit.
   Run sync in the consuming project and review its diff. If the project owns
   an adaptation, maintain it there. Report any local conflict before replacing it.
+- For optional bundles, choose the [delivery path](../../../docs/AGENT_HARNESS.md#choose-a-delivery-path).
+  Check for duplicate installations before enrollment. Verify publication,
+  account sync and discovery separately.
 - For a personal VM, use the smallest applicable operation in
   [Linux recovery](../../../docs/REMOTE_LINUX.md). Check the live session
   picker independently of command-line host registration.

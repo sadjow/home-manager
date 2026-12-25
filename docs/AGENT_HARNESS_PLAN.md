@@ -171,6 +171,145 @@ the conversation history reported announcing the edit and consulting the
 skill before changing the project’s `AGENTS.md`. The only change was a link
 to this plan. This example does not guarantee compliance in future sessions.
 
+## Plugin distribution
+
+Use skills as the source of workflows, plugins for optional bundles and
+marketplaces for distribution. Keep portable rules in the account or the
+project entrypoint. Use CI to enforce required outcomes. Review access
+independently of how often an agent selects a workflow.
+
+### Sources and boundaries
+
+| Scope | Maintainer and distribution | Update policy |
+| --- | --- | --- |
+| This Mac or a personal VM | Home Manager, its host projection and local profile selections | Apply each host separately. Preserve the existing public skills pin. |
+| Personal style across organizations | Personal account preferences for essential guidance and an optional writing plugin | Enroll each permitted account. Keep employer-specific material out of this layer. |
+| Personal public | [Public skill source](https://github.com/sadjow/skills) and the generated [plugin marketplace](https://github.com/sadjow/agent-plugins) | The source default branch builds the selected bundles. Each profile chooses what to install. |
+| Private experiment | Private checkout, explicit profile or disposable trial and an owner-only plugin ZIP | Local by default. Test with synthetic examples in a personal account only after reviewing the upload. |
+| Organization | A separate private skills source and private `agent-plugins` repository owned by that organization | Review adoption, licenses and workspace access independently for each organization. |
+| Project | Its own instructions, docs and [pinned skill snapshot](AGENT_HARNESS.md#share-a-workflow-through-an-organization) | Review and commit upgrades in the project so a fresh checkout works on a teammate's machine, VM or cloud worker. |
+
+Use `agent-plugins` for the distribution repository because both clients
+consume it. Use an owner-qualified name inside the clients, starting with
+`sadjow-plugins`. This keeps the existing `sadjow/skills` installer address,
+individual skill paths and Home Manager input stable. Avoid installing a
+bundle in a profile that already receives those skills another way.
+
+A personal experiment can remain private indefinitely. If automatic Git
+sync is useful later, use a separate private personal repository restricted
+to the owner and a separately approved selection. Never point an organization
+sync at it. A merge there has no route to a team or public release. Promotion
+requires an explicit decision, a sanitized change reviewed in the receiving
+catalog and a new selection there. Treat managed accounts as organization
+controlled, including initially hidden plugins.
+
+### First selection
+
+The [versioned selection](https://github.com/sadjow/skills/blob/main/plugins.yaml) owns membership,
+activation and included references. All eight skills below are already
+public. The word “personal” indicates intended use, without a promise of
+confidentiality.
+
+| Plugin | Included skills | Intended use |
+| --- | --- | --- |
+| `personal-context` | `next-step`, `explain-pr-at-high-level` | Optional across projects, eligible for implicit selection |
+| `personal-writing` | `make-wording-precise`, `explain-and-present`, `communicate-as-servant-leader` | Explicit invocation in Codex CLI and Claude Code |
+| `web-quality` | `accessible-web-interactions`, `web-interaction-resilience`, `playwright-reactive-ux-testing` | Optional across web projects, eligible for implicit selection |
+
+Use the [delivery guide](AGENT_HARNESS.md#choose-a-delivery-path) for local
+enrollment and [cloud setup](AGENT_HARNESS.md#cloud-plugin-enrollment).
+Profile choices live outside Git and Nix. Personal style can follow a user
+across organizations without becoming a team default.
+
+### Release and adoption
+
+1. Edit the canonical skill or selection. Check standalone installations,
+   the exact file inventory, policies, client discovery and opt-out in
+   disposable homes. Pull request validation gets read access only.
+2. On a push to the default branch, including a merge, CI builds the
+   Claude-compatible marketplace and each plugin ZIP. The selection,
+   source revision, file digests and checksums travel with the release.
+   The shared version is `1.0.N`, where `N` is the first-parent commit count.
+3. After enrollment, a separate job checks the current tip, source and
+   destination visibility and existing generated files. A short-lived App
+   token can write to the designated repository. An atomic push updates
+   its default branch and version tag. The job verifies downloaded release
+   assets before publishing the release. A branch sync can happen first.
+4. For Claude personal accounts, enable the GitHub marketplace's
+   [automatic sync](https://claude.com/docs/plugins/overview) separately.
+   For [Claude organizations](https://claude.com/docs/plugins/org-sync),
+   connect a private or internal repository and check the default branch
+   webhook and initial access policy.
+5. [OpenAI workspace imports](https://learn.chatgpt.com/docs/enterprise/plugin-management)
+   support daily sync and **Sync now**. Inspect entry-level errors and
+   access separately. For [personal ZIP imports](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt),
+   keep each version a manual opt-in where the account offers it. Verify
+   actual availability in a new cloud session. Never infer it from a CLI test.
+6. Claude Code can auto-update enrolled marketplaces. The [Mac job](../home/agent-skills.nix)
+   checks the local Codex update list daily after activation. The same
+   [command](../scripts/agent-harness) can run under a user timer on Linux.
+   No entries means no refresh. A project pin stays fixed until its own
+   upgrade is reviewed.
+
+### Implementation and evidence
+
+- [x] Publish the [first marketplace release](https://github.com/sadjow/agent-plugins/releases/tag/v1.0.67)
+  from the [committed generator and selection](https://github.com/sadjow/skills/commit/6b216bdb9e4c2b3125323de5819c7013cacbe955).
+  The [GitHub Actions validation](https://github.com/sadjow/skills/actions/runs/51844332709)
+  passed on Linux. All 49 files matched a Mac build from a fresh clone.
+  The default branch and version tag pointed to the same
+  [marketplace commit](https://github.com/sadjow/agent-plugins/commit/c80b69aacfdb2ec1df3cbfc68a8531ccb50d964f).
+  All six public downloads matched the validated assets, including the
+  three plugin ZIPs, manifest, provenance and checksums.
+- [x] Preserve standalone installation. Skills CLI 1.12.2 listed 53 skills
+  from the published source. The project installations for Codex and Claude
+  Code and the global Codex installation of `web-ui-design` matched the
+  original files.
+- [x] Install all three plugins from the public Git URL in disposable homes.
+  Codex CLI 0.179.0 installed eight skills and exposed the five automatic
+  ones in prompt input. Claude Code 2.1.354 discovered all eight commands
+  and loaded each ZIP separately. The generated writing skills retained
+  Codex's explicit policy and acquired Claude's manual flag. The tests
+  exercised opt-out without signing into real accounts.
+- [x] Exercise two Git versions, retry and rejection of an older build on a
+  disposable remote. Simulate a failed release upload, resume missing assets
+  and refuse an unrelated draft. GitHub accepted the
+  [queue configuration](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+  that local actionlint 1.7.12 did not recognize.
+- [x] Package a synthetic private plugin with both activation controls.
+  Check owner-only files and exclusion of unselected content. Exercise
+  the Codex refresh with a disposable Git source. An unchanged source
+  returned no upgraded roots and no errors. Removing a plugin survived
+  refresh. The isolated Mac flake checks and generation build passed.
+  Running the generated launch agent command against an isolated home
+  updated just the installed plugin. The Linux harness evaluated. These
+  tests made no change to a live account or VM.
+
+### Remaining rollout and recovery
+
+- [ ] Enable [automatic publication](https://github.com/sadjow/skills/blob/main/docs/plugins.md#enable-publication-once)
+  for the existing destination. The first release used the verified CI
+  build and a manual push. The publish job was skipped. Configure the
+  dedicated GitHub App, the `plugin-release` environment and the
+  `PLUGIN_MARKETPLACE` repository variable before testing the next
+  default branch update. Verify its tag, assets and downstream sync.
+- [ ] Pilot one plugin in each personal cloud account with a matching request, a near miss,
+  explicit invocation, update and opt-out. Record any difference between
+  discovery and actual model selection. Keep account evidence private.
+- [ ] Apply the host changes separately. Enable only desired marketplaces
+  on profiles without duplicate installations. Confirm the automation
+  runs in that profile and a second profile remains unchanged.
+- [ ] Before a team pilot, agree on the owning organization, private
+  destination, maintainers, installation defaults and first project.
+  Confirm access with a member and a nonmember. Review a single project
+  adoption independently of workspace-wide distribution.
+- For a failed upload, check branch, tag and draft separately. Retry the
+  current tip. For a bad version, revert in the source and publish a higher
+  version. Remove the publication variable to stop new releases, then
+  check queued jobs. Disable or uninstall clients explicitly and revoke
+  managed access where needed. Git removal cannot recall imported copies.
+  To undo a project change, restore its prior reviewed snapshot.
+
 ## Next decisions and recovery
 
 - Use [the operating guide](AGENT_HARNESS.md) for selection, a private trial,

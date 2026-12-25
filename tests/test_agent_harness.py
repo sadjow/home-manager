@@ -178,6 +178,79 @@ class HarnessTest(unittest.TestCase):
         self.assertFalse((self.home / 'bad').exists())
         self.assertFalse((self.project / 'leak.zip').exists())
 
+    def test_private_plugin_is_a_separate_owner_only_archive_with_both_policies(self):
+        draft = self.private / 'demo'
+        put(draft / 'SKILL.md', skill('demo'))
+        put(draft / 'references/check.md', 'selected')
+        put(draft / 'references/skip.md', 'unselected')
+        put(draft / 'agents/openai.yaml', 'interface:\n  display_name: Demo\n')
+        args = ['--include', 'references/check.md', '--include', 'agents/openai.yaml']
+        path = self.home / 'demo.zip'
+        self.cli('plugin-zip', 'demo', path, *args)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with zipfile.ZipFile(path) as archive:
+            manifest = '.claude-plugin/plugin.json'
+            self.assertEqual(set(archive.namelist()), {
+                manifest, 'skills/demo/SKILL.md', 'skills/demo/agents/openai.yaml',
+                'skills/demo/references/check.md'})
+            self.assertEqual(json.loads(archive.read(manifest))['version'], '0.1.0')
+            self.assertIn(b'disable-model-invocation: true', archive.read('skills/demo/SKILL.md'))
+            adapter = yaml.safe_load(archive.read('skills/demo/agents/openai.yaml'))
+            self.assertFalse(adapter['policy']['allow_implicit_invocation'])
+            self.assertEqual(adapter['interface']['display_name'], 'Demo')
+        self.cli('plugin-zip', 'demo', path, error=True)
+        auto = self.home / 'auto.zip'
+        self.cli('plugin-zip', 'demo', auto, '--mode', 'auto', error=True)
+        self.cli('plugin-zip', 'demo', auto, '--mode', 'auto', '--version', '0.2.0', *args)
+        with zipfile.ZipFile(auto) as archive:
+            self.assertNotIn(b'disable-model-invocation', archive.read('skills/demo/SKILL.md'))
+        (self.project / '.git').mkdir()
+        self.cli('plugin-zip', 'demo', self.project / 'demo.zip', error=True)
+        self.cli('plugin-zip', 'demo', self.home / 'bad.zip', '--version', 'bad', error=True)
+
+    def test_refresh_is_host_local_checks_sources_and_preserves_client_opt_out(self):
+        fake = self.home / 'bin/codex'
+        put(fake, f'''#!{sys.executable}
+import json, os, sys
+from pathlib import Path
+root = Path(os.environ["CODEX_HOME"])
+assert sys.argv[1:3] == ["plugin", "marketplace"]
+assert sys.argv[-1] == "--json"
+if sys.argv[3] == "list":
+    print(json.dumps(dict(marketplaces=[dict(name="chosen", marketplaceSource=dict(
+        sourceType="git", source="https://github.com/example/catalog.git"))])))
+else:
+    assert sys.argv[3:5] == ["upgrade", "chosen"]
+    (root / "called").touch()
+    print(json.dumps(dict(selectedMarketplaces=["chosen"], upgradedRoots=[],
+                          errors=["failed"] if (root / "fail").exists() else [])))
+''')
+        fake.chmod(0o700)
+        self.env['PATH'] = str(fake.parent) + os.pathsep + self.env['PATH']
+        default = self.home / '.codex'
+        work = self.home / '.codex-work'
+        default.mkdir()
+        work.mkdir()
+        self.env['CODEX_HOME'] = str(default)
+        config = self.home / '.config/agent-harness/plugin-updates'
+        chosen = 'codex-work chosen https://github.com/example/catalog.git\n'
+        self.cli('update-plugins')
+        self.assertFalse((default / 'called').exists())
+        for bad in (chosen, chosen.replace('codex-work', '../outside'),
+                    chosen.replace('codex-work', 'codex').replace('example', 'other'),
+                    chosen.replace('chosen', 'unknown')):
+            put(config, chosen + bad)
+            self.cli('update-plugins', error=True)
+            self.assertFalse((work / 'called').exists())
+        put(config, chosen)
+        self.cli('update-plugins')
+        self.assertTrue((work / 'called').exists())
+        self.assertFalse((default / 'called').exists())
+        (work / 'fail').touch()
+        self.cli('update-plugins', error=True)
+        put(config, '# opted out\n')
+        self.cli('update-plugins')
+
     def test_trial_cannot_create_a_missing_profile_or_skills_directory(self):
         put(self.private / 'demo/SKILL.md', skill('demo'))
         for folder in ('.agents', '.codex-work', '.claude', 'skills'):

@@ -335,6 +335,21 @@ def sync(catalog=None):
     write(lock, original, ('100644', (json.dumps(state, indent=2, sort_keys=True) + '\n').encode()))
 
 
+def plugin_archive(output, name, version, bundle):
+    require(output.suffix == '.zip' and re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}', version),
+            'Use a .zip destination and a version such as 0.1.0.')
+    fields, _ = read_skill(bundle['SKILL.md'][1], name)
+    manifest = dict(name=name, version=version, description=fields['description'])
+    with output.open('xb') as destination:
+        os.fchmod(destination.fileno(), 0o600)
+        with zipfile.ZipFile(destination, 'w') as archive:
+            archive.writestr(zipfile.ZipInfo('.claude-plugin/plugin.json'), json.dumps(manifest))
+            for path, (mode, data) in sorted(bundle.items()):
+                entry = zipfile.ZipInfo(f'skills/{name}/{path}')
+                entry.external_attr = int(mode, 8) << 16
+                archive.writestr(entry, data)
+
+
 def stage_private(args):
     check_name(args.name)
     source = PRIVATE / 'skills' / args.name
@@ -354,7 +369,7 @@ def stage_private(args):
         return ('100755' if os.access(source / path, os.X_OK) else '100644'), data
 
     files = extras(args.include)
-    if args.command == 'trial':
+    if args.command in ('trial', 'plugin-zip'):
         if 'agents/openai.yaml' not in files:
             adapter = local(source, 'agents/openai.yaml')
             if adapter.exists() or adapter.is_symlink():
@@ -362,6 +377,9 @@ def stage_private(args):
                 print('Using a manual policy only. Pass --include agents/openai.yaml to keep the original metadata.',
                       file=sys.stderr)
         bundle = package(args.name, {'mode': args.mode, 'files': files}, read)
+        if args.command == 'plugin-zip':
+            plugin_archive(output, args.name, args.version, bundle)
+            return
         entries = discovery(args.name, bundle)
         entries['AGENTS.md'] = ('100644', b'# Private skill trial\n')
         entries['CLAUDE.md'] = ('100644', b'@AGENTS.md\n')
@@ -383,21 +401,67 @@ def stage_private(args):
                 archive.writestr(f'{args.name}/{path}', data)
 
 
+def update_plugins():
+    home = Path.home()
+    selection = home / '.config/agent-harness/plugin-updates'
+    if not selection.exists() and not selection.is_symlink():
+        return
+    require(not selection.is_symlink() and selection.is_file(), 'Expected a local plugin selection.')
+    selected = {}
+    for line in selection.read_text().splitlines():
+        parts = line.partition('#')[0].split()
+        if not parts:
+            continue
+        require(len(parts) == 3, 'Select a Codex profile, marketplace and exact Git source.')
+        profile, marketplace, source = parts
+        check_name(marketplace)
+        require(re.fullmatch(r'codex(?:-[a-z0-9]+)*', profile) and
+                re.fullmatch(r'https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\.git', source),
+                'Expected a Codex profile and a GitHub HTTPS repository ending in .git.')
+        require((profile, marketplace) not in selected, 'Duplicate plugin update selection.')
+        selected[profile, marketplace] = source
+
+    def codex(profile, *args):
+        directory = home / f'.{profile}'
+        require(directory.is_dir() and not directory.is_symlink(), 'Missing or linked Codex profile.')
+        result = subprocess.run(['codex', 'plugin', 'marketplace', *args, '--json'], cwd=home,
+                                env={**os.environ, 'CODEX_HOME': str(directory), 'GIT_TERMINAL_PROMPT': '0'},
+                                capture_output=True)
+        require(result.returncode == 0, 'Codex marketplace command failed. Check the selected profile.')
+        return read_json(result.stdout)
+
+    for (profile, name), source in selected.items():
+        matches = [entry for entry in codex(profile, 'list')['marketplaces'] if entry['name'] == name]
+        origin = matches[0].get('marketplaceSource') if len(matches) == 1 else None
+        require(isinstance(origin, dict) and origin.get('sourceType') == 'git' and origin.get('source') == source,
+                'Check the installed marketplace and its Git source before updating.')
+    for profile, name in selected:
+        result = codex(profile, 'upgrade', name)
+        require(result['selectedMarketplaces'] == [name] and result['errors'] == [],
+                'Codex could not refresh the selected marketplace.')
+
+
 def main():
     parser = argparse.ArgumentParser(prog='agent-harness', description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     install = commands.add_parser('sync', help='Apply the project selection from a local Git catalog')
     install.add_argument('catalog', type=Path)
     commands.add_parser('check', help='Check the committed project snapshot offline')
+    commands.add_parser('update-plugins', help='Refresh only enrolled Codex Git marketplaces on this host')
     trial = commands.add_parser('trial', help='Create a private Codex and Claude Code test directory')
-    trial.add_argument('--mode', choices=('manual', 'auto'), default='manual')
+    plugin = commands.add_parser('plugin-zip', help='Package one private trial as a standalone plugin')
+    plugin.add_argument('--version', default='0.1.0')
+    for command in (trial, plugin):
+        command.add_argument('--mode', choices=('manual', 'auto'), default='manual')
     archive = commands.add_parser('claude-zip', help='Package a private skill locally for Claude.ai')
-    for command in (trial, archive):
+    for command in (trial, archive, plugin):
         command.add_argument('name')
         command.add_argument('destination', type=Path)
         command.add_argument('--include', action='append', default=[], metavar='RELATIVE_FILE')
     args = parser.parse_args()
-    if args.command in ('trial', 'claude-zip'):
+    if args.command == 'update-plugins':
+        update_plugins()
+    elif args.command in ('trial', 'claude-zip', 'plugin-zip'):
         os.umask(0o077)
         stage_private(args)
     else:
