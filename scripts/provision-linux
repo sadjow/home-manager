@@ -34,8 +34,8 @@ def sources(root, names=SOURCE):
     return {name: (root / name).read_text() for name in names}
 
 
-def instructions(home):
-    canonical = home / '.config/home-manager/home'
+def instructions(home, root):
+    canonical = root / 'home'
     render = runpy.run_path(str(Path(__file__).with_name('render-agent-instructions')))['render']
     result = {}
     for name, source in INSTRUCTIONS.items():
@@ -199,17 +199,20 @@ def receive(home, payload):
         if rex_only:
             installer['install_rex'](home, payload['rex_profiles'])
             return
+        sync_instructions(home, payload['instructions'])
         if harness_only:
             installer['install_harness'](home, payload['harness_profiles'])
-            sync_instructions(home, payload['instructions'])
             return
-        sync_instructions(home, payload['instructions'])
-        installer['main'](payload['t3'])
-    seed_aws(home, payload['aws'])
+        providers = installer['install_agents'](home, payload['t3'])
+        seed_aws(home, payload['aws'])
+        check_providers(home, providers)
+        installer['install_additional_profiles'](home, providers)
+
+
+def check_providers(home, providers):
     profile = home / '.local/state/home-manager-agents/profile'
     settings = json.loads((home / '.t3/userdata/settings.json').read_bytes())
     configured = settings.get('providerInstances', {}).keys() | settings.get('providers', {}).keys()
-    providers = installer['t3_providers'](profile)
     if providers.keys() - configured:
         raise SystemExit('Some providers could not be installed. Review the T3 environment.')
     for command in (profile / 'bin').iterdir():
@@ -235,10 +238,10 @@ def main():
     if args.rex_only:
         payload = dict(source=sources(root, REX_SOURCE), rex_profiles=providers)
     elif args.harness_only:
-        payload = dict(source=sources(root, HARNESS_SOURCE), instructions=instructions(home),
+        payload = dict(source=sources(root, HARNESS_SOURCE), instructions=instructions(home, root),
                        harness_profiles=providers)
     else:
-        payload = dict(source=sources(root), instructions=instructions(home),
+        payload = dict(source=sources(root), instructions=instructions(home, root),
                        t3=t3_preferences(home / '.t3/userdata/settings.json', providers),
                        aws=aws_metadata(home / '.aws/config') if args.aws else {})
     ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',

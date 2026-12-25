@@ -26,6 +26,12 @@ def install_skills(home, profile, providers):
     source = profile / 'share/skills'
     if not source.is_dir():
         return
+    packaged = {skill.name: skill for skill in source.iterdir()}
+    for skill in packaged.values():
+        if not (skill / 'SKILL.md').is_file():
+            raise SystemExit(f'Missing packaged skill at {skill}')
+    state = home / '.local/state/home-manager-agents'
+    managed = {state / name / 'share/skills' for name in ('rex', 'harness')}
     # Codex reads .agents in every profile. Claude scans each account separately.
     directories = {home / '.agents', home / '.claude'}
     for instance in providers.values():
@@ -33,12 +39,25 @@ def install_skills(home, profile, providers):
         if path and instance['driver'] == 'claudeAgent':
             directories.add(home / path.removeprefix('~/'))
     for directory in directories:
-        if directory.parent != home or directory.is_symlink() or (directory / 'skills').is_symlink():
+        if directory.parent != home or any(path.is_symlink() or (path.exists() and not path.is_dir())
+                                           for path in (directory, directory / 'skills')):
             raise SystemExit(f'Cannot install skills under {directory}')
-        for skill in sorted(source.iterdir()):
-            if not (skill / 'SKILL.md').is_file():
-                raise SystemExit(f'Missing packaged skill at {skill}')
-            install_link(skill, directory / 'skills' / skill.name)
+    for directory in sorted(directories):
+        if packaged:
+            directory.mkdir(mode=0o700, exist_ok=True)
+        destination = directory / 'skills'
+        for link in destination.glob('*'):
+            if not link.is_symlink():
+                continue
+            previous = link.readlink()
+            if previous.parent not in managed or previous.name != link.name:
+                continue
+            # A scoped refresh can retire its own skills or adopt one from the other profile.
+            desired = packaged.get(link.name)
+            if (previous.parent == source or desired is not None) and previous != desired:
+                link.unlink()
+        for skill in packaged.values():
+            install_link(skill, destination / skill.name)
 
 
 def configure_opencode(directory, defaults):
@@ -120,7 +139,7 @@ def build_profile(nix, profile, package):
 def setup_rex(home, profile, providers):
     rex = home / '.local/bin/rex'
     install_link(profile / 'bin/rex', rex)
-    if not rex.samefile(profile / 'bin/rex'):
+    if not rex.is_file() or not rex.samefile(profile / 'bin/rex'):
         raise SystemExit('Review the existing Rex installation before enabling the server.')
     for name in ('tmux', 'jq'):
         if not shutil.which(name) and (profile / 'bin' / name).is_file():
@@ -132,8 +151,18 @@ def setup_rex(home, profile, providers):
     units = home / '.config/systemd/user'
     if not any(path.exists() or path.is_symlink() for path in (units / 'rex.service', units / 'rex.socket')):
         subprocess.run([rex, 'server', 'install'], check=True)
-    if subprocess.run([rex, '--autostart=false', 'whoami', '--json'], capture_output=True).returncode:
+    server = subprocess.run([rex, '--autostart=false', 'whoami', '--json'], capture_output=True)
+    if server.returncode:
         raise SystemExit('Rex is installed but its user server did not answer. Check the existing service and socket.')
+    client = subprocess.run([rex, 'version', '--json'], capture_output=True)
+    try:
+        installed = json.loads(client.stdout)['rex_version']
+        running = json.loads(server.stdout)['rex_version']
+    except (KeyError, ValueError, TypeError):
+        print('Could not compare Rex versions. Check the client and server before upgrading.')
+    else:
+        if running != installed:
+            print('Rex server and client versions differ. Review active sessions before scheduling a restart.')
     install_skills(home, profile, providers)
     agents = {'codex': ('codex', 'CODEX_HOME'), 'claudeAgent': ('claude', 'CLAUDE_CONFIG_DIR')}
     for instance in providers.values():
@@ -163,11 +192,10 @@ def install_harness(home, providers):
     build_profile(nix_command(home), profile, 'remote-harness')
     install_commands(home, profile)
     install_skills(home, profile, providers)
-    subprocess.run([profile / 'bin/agent-private-skills'], check=True)
+    subprocess.run([profile / 'bin/agent-private-skills'], env={**os.environ, 'HOME': str(home)}, check=True)
 
 
-def main(preferences=None):
-    home = Path.home()
+def install_agents(home, preferences=None):
     state = home / '.local/state/home-manager-agents'
     profile = state / 'profile'
     nix = nix_command(home)
@@ -176,12 +204,29 @@ def main(preferences=None):
     install_commands(home, profile)
     defaults = t3_providers(profile)
     prepare_profiles(home, profile, defaults)
-    install_harness(home, defaults)
-    install_rex(home, defaults)
     for name, color in (preferences or {}).get('colors', {}).items():
         if name in defaults:
             defaults[name]['accentColor'] = color
     add_providers(home / '.t3/userdata/settings.json', defaults, preferences)
+    return defaults
+
+
+def install_additional_profiles(home, providers):
+    failed = []
+    for option, install in (('--harness-only', install_harness), ('--rex-only', install_rex)):
+        try:
+            install(home, providers)
+        except (OSError, subprocess.CalledProcessError, SystemExit) as error:
+            failed.append(option)
+            print(f'Failed to install {option}: {error}')
+    if failed:
+        raise SystemExit('Review the failures and retry each profile separately: ' + ', '.join(failed))
+
+
+def main():
+    home = Path.home()
+    providers = install_agents(home)
+    install_additional_profiles(home, providers)
 
 
 if __name__ == '__main__':

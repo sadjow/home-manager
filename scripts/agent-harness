@@ -170,9 +170,12 @@ def package(name, spec, read):
         require(not fields.get('disable-model-invocation') and
                 config.get('policy', {}).get('allow_implicit_invocation', True),
                 'Use manual mode for an explicit-only skill.')
+    scoped = 'paths' in fields
     if mode == 'paths':
         fields['paths'] = spec['paths']
-    if mode in ('manual', 'paths'):
+    else:
+        fields.pop('paths', None)
+    if mode in ('manual', 'paths') or scoped:
         files['SKILL.md'] = ('100644', markdown(fields, body))
     return files
 
@@ -214,8 +217,8 @@ def project_files(selection, read):
 
 def instruction_parts(data):
     require(data.count(START) == data.count(END) <= 1, 'Conflicting instruction markers.')
-    prefix, _, remainder = data.partition(START)
-    if not remainder:
+    prefix, marker, remainder = data.partition(START)
+    if not marker:
         return prefix, '', ''
     body, end, suffix = remainder.partition(END)
     require(end, 'Misplaced instruction markers.')
@@ -251,9 +254,13 @@ def write(path, previous, desired):
             new.symlink_to(os.fsdecode(data))
         else:
             new.write_bytes(data)
-            permissions = int(mode[-3:], 8)
-            if previous and previous[0] != '120000':
-                permissions = (path.stat().st_mode & 0o666) | (permissions & 0o111)
+            # Git records executability, but the local mode or umask sets the audience.
+            basis = path if previous and previous[0] != '120000' else new
+            permissions = basis.stat().st_mode & 0o777
+            if mode == '100644':
+                permissions &= 0o666
+            elif not permissions & 0o111:
+                permissions |= (permissions & 0o444) >> 2
             new.chmod(permissions)
         require(current(path) == previous, 'File changed during sync.')
         new.replace(path)
@@ -273,6 +280,10 @@ def sync(catalog=None):
         old = previous['files']
         require(isinstance(old, dict) and set(old) == package_paths(previous['selection']),
                 'Lock file does not match the previous selection.')
+        routed = any(spec['mode'] in ('always', 'action', 'paths')
+                     for spec in previous['selection']['skills'].values())
+        require(routed == bool(previous.get('instructions')),
+                'The instruction digest does not match the selected activation modes.')
         if not catalog:
             require(previous['selection'] == selection, 'Catalog selection changed. Sync again.')
     else:
@@ -331,10 +342,12 @@ def stage_private(args):
     output = args.destination.absolute()
     require(not output.exists() and not output.is_symlink(), 'Choose a new destination.')
     output = output.resolve()
+    folders = (output, *output.parents) if args.command == 'trial' else output.parents
     require(output.parent.is_dir() and not output.is_relative_to(PRIVATE.resolve()) and
             not any((folder / '.git').exists() or (folder / '.git').is_symlink() or
-                    folder.name == 'skills' or folder.name.startswith(('.agents', '.codex', '.claude', '.cursor'))
-                    for folder in output.parents), 'Use an existing parent outside repositories and agent directories.')
+                    folder.name in ('.git', 'skills') or
+                    folder.name.startswith(('.agents', '.codex', '.claude', '.cursor'))
+                    for folder in folders), 'Use an existing parent outside repositories and agent directories.')
 
     def read(path):
         data = read_file(source, path)
@@ -342,9 +355,12 @@ def stage_private(args):
 
     files = extras(args.include)
     if args.command == 'trial':
-        if args.mode == 'auto' and 'agents/openai.yaml' not in files:
-            require(not local(source, 'agents/openai.yaml').exists(),
-                    'Include the existing agents/openai.yaml to test automatic activation.')
+        if 'agents/openai.yaml' not in files:
+            adapter = local(source, 'agents/openai.yaml')
+            if adapter.exists() or adapter.is_symlink():
+                require(args.mode == 'manual', 'Include the existing agents/openai.yaml to test automatic activation.')
+                print('Using a manual policy only. Pass --include agents/openai.yaml to keep the original metadata.',
+                      file=sys.stderr)
         bundle = package(args.name, {'mode': args.mode, 'files': files}, read)
         entries = discovery(args.name, bundle)
         entries['AGENTS.md'] = ('100644', b'# Private skill trial\n')

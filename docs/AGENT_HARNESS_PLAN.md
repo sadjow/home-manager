@@ -58,6 +58,13 @@ repositories, other accounts, VM provisioning and the Nix store.
   renames, conflicts, failed creation and repeated runs.
 - Codex app-server discovery in two temporary homes listed each profile's own
   skill and the shared skill. Neither profile saw the other's private skill.
+- A synthetic OpenCode 1.19.0 home discovered a skill in the default Claude
+  directory. [Client discovery paths](AGENT_HARNESS.md#select-private-skills)
+  can overlap. Keep experiments outside the default directories when other
+  clients on that machine must not discover them.
+- Restoring a draft's missing `SKILL.md` after opting out used to reactivate
+  the workflow. The opt-out regression now checks the installed command's
+  local link inventory and preserves unrelated links.
 - The old Linux payload reproduced the Mac helper leak. The projection test
   now checks portable rules, host exclusions and preservation of remote edits.
 - A synthetic organization catalog and a fresh clone passed offline validation
@@ -67,10 +74,23 @@ repositories, other accounts, VM provisioning and the Nix store.
 - The review reproduced an interrupted sync on a conflicting parent, changed
   file permissions, dropping a manual-only policy and reactivating stale
   links after a missing checkout returned. Regression tests cover each case.
+- The offline check rejects missing or stale instruction blocks and reversed
+  markers. A project's selection owns its path filters. Private trials warn
+  about omitted Codex metadata, avoid profile directories and keep files
+  owner-only. Updating a team script preserves its restricted permissions.
+- Creating an isolated profile with a shell umask of 022 previously blocked
+  later Linux provisioning. New profiles use mode 700. Tests also cover
+  invalid destinations, a broken Rex link, per-profile setup, and sending
+  Linux instructions from a second checkout with the same Mac projection.
 - The Mac flake checks and generation build passed. The activated generation
   preserved the prior Git module while separate Git edits were in progress.
   The VM received the Rex and harness profiles separately. The VM's Git,
   account credentials, T3 preferences and storage were outside this rollout.
+- Isolated provisioning tests cover two failing optional profiles, a broken
+  private selection during an instruction refresh, moving or retiring a
+  packaged skill, and a Rex version mismatch. A full run completes the core
+  installation first and reports any remaining profile failures. The installer
+  leaves a running server in place when versions differ.
 - Rex 1.0.1 answered over pinned SSH. The personal systemd socket was enabled
   with lingering active. The CLI host list, Mac app list and session picker
   were checked separately. The client and service skills and startup hooks
@@ -80,6 +100,24 @@ repositories, other accounts, VM provisioning and the Nix store.
   personal profiles on each machine. The shared and isolated profile directories
   had no managed private links after activation. Local recovery records remain
   outside this public repository.
+
+## Candidates for a smaller instruction set
+
+Keep authorization, privacy, evidence standards, the accessibility baseline
+and the AWS read-only default in the instructions that apply to each account.
+Keep required outcomes in tests and permissions where possible. Review these
+changes separately before moving any existing guidance.
+
+1. Put package manager choice and environment commands in the projects that
+   own them. Keep the concurrency warning where a shared development shell
+   writes generated state.
+2. Keep the general stale-write rule in [engineering](../home/instructions/engineering.md).
+   Move the detailed ordering example into the reorderable list workflow
+   after verifying that it is available on every intended host.
+3. Keep editing authority and the private publishing restriction in
+   [personal guidance](../home/instructions/personal.md). Move the steps for
+   updating and publishing skills into the harness workflow and each catalog's
+   repository guide. Test both a matching task and an unrelated one.
 
 ## Next decisions and recovery
 

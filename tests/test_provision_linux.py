@@ -20,6 +20,7 @@ class ProvisionTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
+        self.checkout = self.home / '.config/home-manager'
 
     def test_source_includes_uncommitted_code_but_no_home_or_git_state(self):
         for name in setup['SOURCE']:
@@ -44,7 +45,7 @@ class ProvisionTest(unittest.TestCase):
         self.assertNotIn('home/AGENTS.md', files)
         self.assertNotIn('home/instructions/macos.md', files)
         self.instruction_sources()
-        data = setup['instructions'](self.home)
+        data = setup['instructions'](self.home, self.checkout)
         packages = []
         with patch('runpy.run_path', return_value={
                 'install_harness': lambda home, providers: packages.append('harness')}):
@@ -59,16 +60,97 @@ class ProvisionTest(unittest.TestCase):
         self.assertFalse((self.home / '.aws').exists())
 
     def instruction_sources(self):
-        base = self.home / '.config/home-manager/home'
+        base = self.checkout / 'home'
         (base / 'claude').mkdir(parents=True)
         for name in ('AGENTS.md', 'claude/CLAUDE.md'):
             shutil.copyfile(ROOT / 'home' / name, base / name)
         shutil.copytree(ROOT / 'home/instructions', base / 'instructions')
         return base
 
+    def test_sender_uses_linux_instructions_from_the_invoked_checkout(self):
+        base = self.instruction_sources()
+        checkout = self.home / 'other'
+        shutil.copytree(base, checkout / 'home')
+        for name in (*setup['HARNESS_SOURCE'], 'scripts/render-agent-instructions', 'scripts/provision-linux'):
+            (checkout / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, checkout / name)
+        (checkout / 'home/instructions/linux.md').write_text('Worktree Linux instructions')
+        sender = runpy.run_path(str(checkout / 'scripts/provision-linux'))
+        with patch.object(Path, 'home', return_value=self.home), patch('subprocess.check_output', return_value=b'{}'), \
+                patch('sys.argv', ['provision-linux', '--harness-only', 'example']), patch('subprocess.run') as send:
+            send.return_value.returncode = 0
+            sender['main']()
+        payload = json.loads(send.call_args.kwargs['input'])
+        self.assertIn('Worktree Linux instructions', payload['instructions']['AGENTS.md'])
+
+    def test_rex_only_keeps_existing_instructions(self):
+        (self.home / 'AGENTS.md').write_text('existing')
+        profiles = {'work': {'driver': 'codex'}}
+        payload = dict(source=setup['sources'](ROOT, setup['REX_SOURCE']), rex_profiles=profiles)
+        calls = []
+        previous = os.umask(0o077)
+        try:
+            with patch('runpy.run_path', return_value={'install_rex': lambda *args: calls.append(args)}):
+                setup['receive'](self.home, payload)
+        finally:
+            os.umask(previous)
+        self.assertEqual(calls, [(self.home, profiles)])
+        self.assertEqual((self.home / 'AGENTS.md').read_text(), 'existing')
+        self.assertFalse((self.home / '.t3').exists())
+
+    def test_missing_optional_profiles_leave_providers_and_requested_metadata_installed(self):
+        self.instruction_sources()
+        payload = dict(source=setup['sources'](ROOT), instructions=setup['instructions'](self.home, self.checkout),
+                       t3={}, aws={'sample': (['us-east-1'] * 3, 'arn:aws:iam::000000000000:role/ReadOnly')})
+        attempted = []
+        run = subprocess.run
+
+        def build(args, **kwargs):
+            if '--out-link' not in args:
+                return run(args, **kwargs)
+            if args[-1] in ('.#remote-harness', '.#remote-rex'):
+                attempted.append(args[-1])
+                raise subprocess.CalledProcessError(1, args)
+            profile = args[args.index('--out-link') + 1]
+            (profile / 'bin').mkdir(parents=True)
+            (profile / 'share').mkdir()
+            (profile / 'config').touch()
+            (profile / 'share/t3-providers.json').write_text('{"codex":{"driver":"codex"}}')
+
+        previous = os.umask(0o077)
+        try:
+            with patch('subprocess.run', build), patch.object(Path, 'home', return_value=self.home):
+                with self.assertRaisesRegex(SystemExit, '--harness-only, --rex-only'):
+                    setup['receive'](self.home, payload)
+        finally:
+            os.umask(previous)
+        self.assertEqual(attempted, ['.#remote-harness', '.#remote-rex'])
+        settings = json.loads((self.home / '.t3/userdata/settings.json').read_bytes())
+        self.assertIn('codex', settings['providerInstances'])
+        self.assertTrue((self.home / '.aws/config').is_file())
+
+    def test_harness_only_refreshes_instructions_even_if_private_selection_fails(self):
+        self.instruction_sources()
+        data = setup['instructions'](self.home, self.checkout)
+        payload = dict(source=setup['sources'](ROOT, setup['HARNESS_SOURCE']),
+                       instructions=data, harness_profiles={})
+
+        def unavailable(home, providers):
+            raise SystemExit('Missing skill')
+
+        previous = os.umask(0o077)
+        try:
+            with patch('runpy.run_path', return_value={'install_harness': unavailable}):
+                with self.assertRaisesRegex(SystemExit, 'Missing skill'):
+                    setup['receive'](self.home, payload)
+        finally:
+            os.umask(previous)
+        self.assertTrue((self.home / 'AGENTS.md').is_file())
+        self.assertEqual((self.home / 'AGENTS.md').read_text(), data['AGENTS.md'])
+
     def test_linux_receives_portable_guidance_without_mac_only_commands(self):
         self.instruction_sources()
-        data = setup['instructions'](self.home)
+        data = setup['instructions'](self.home, self.checkout)
         self.assertIn('write in my voice', data['AGENTS.md'])
         self.assertIn('without my authorization', data['AGENTS.md'])
         for command in ('op-shared-session', '/Applications/', '/Users/', '~/.config/home-manager'):
@@ -83,9 +165,9 @@ class ProvisionTest(unittest.TestCase):
         active = self.home / '.codex/AGENTS.md'
         active.write_text('different')
         with self.assertRaisesRegex(SystemExit, 'active instructions'):
-            setup['instructions'](self.home)
+            setup['instructions'](self.home, self.checkout)
         active.write_bytes((base / 'AGENTS.md').read_bytes())
-        data = setup['instructions'](self.home)
+        data = setup['instructions'](self.home, self.checkout)
         remote = self.home / 'vm'
         setup['sync_instructions'](remote, data)
         (remote / '.claude/CLAUDE.md').write_text('local edit')

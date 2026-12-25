@@ -31,7 +31,9 @@ reconcile
 [[ ! -L "$client_root/.agents/skills/example" ]] || fail "legacy shared private link is still active"
 [[ ! -e "$client_root/.codex/skills/example" ]] || fail "draft installed by default"
 printf '%s\n' 'claude-work example' > "$selection"
-reconcile
+(umask 0022; reconcile)
+[[ -n $(find "$client_root/.claude-work" -maxdepth 0 -type d -perm 0700 -print) ]] ||
+  fail "newly selected profile is not private"
 [[ -f "$client_root/.claude-work/skills/example/SKILL.md" ]] || fail "opt-in was ignored"
 [[ ! -L "$client_root/.claude/skills/example" && ! -L "$client_root/.codex/skills/example" ]] || fail "opt-in leaked into another profile"
 for bad in 'agents example' 'unknown example' 'codex ../example' 'codex absent' 'codex example extra'; do
@@ -42,6 +44,16 @@ done
 : > "$selection"
 reconcile
 [[ ! -L "$client_root/.claude-work/skills/example" && -f "$private_root/skills/example/SKILL.md" ]] || fail "could not opt out safely"
+printf '%s\n' 'codex example' > "$selection"
+reconcile
+inventory="$client_root/.local/state/agent-harness/private-links"
+[[ -f "$inventory" && ! -L "$inventory" ]] || fail "private link inventory missing"
+[[ -n $(find "$inventory" -type f -perm 0600 -print) ]] || fail "private link inventory is readable by others"
+mv "$private_root/skills/example/SKILL.md" "$private_root/skills/example/draft.md"
+: > "$selection"
+reconcile
+mv "$private_root/skills/example/draft.md" "$private_root/skills/example/SKILL.md"
+[[ ! -L "$client_root/.codex/skills/example" ]] || fail "restoring SKILL.md reactivated a disabled private skill"
 printf '%s\n' 'claude-work example' 'codex example' > "$selection"
 for run in 1 2; do
   env HOME="$client_root" bash scripts/link-private-skills "$private_root" .claude-work/skills .codex/skills

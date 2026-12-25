@@ -124,6 +124,31 @@ class HarnessTest(unittest.TestCase):
         self.assertIn('Keep me', self.agents.read_text())
         self.assertNotIn('Always include', self.agents.read_text())
 
+    def test_check_requires_instruction_block_when_selected_and_rejects_stale_routes(self):
+        put(self.catalog / 'instructions/voice.md', 'Include the result.')
+        self.pin({'voice': {'mode': 'always'}})
+        original = self.agents.read_text()
+        self.cli('sync', self.catalog)
+        lock = self.project / '.agents/catalog.lock.json'
+        data = json.loads(lock.read_bytes())
+        instructions = self.agents.read_text()
+        self.agents.write_text(original)
+        lock.write_text(json.dumps({k: v for k, v in data.items() if k != 'instructions'}))
+        self.cli('check', error=True)
+        self.select({})
+        self.agents.write_text(instructions)
+        data['selection'] = self.selection
+        lock.write_text(json.dumps(data))
+        self.cli('check', error=True)
+
+    def test_reversed_markers_at_end_are_preserved_for_manual_review(self):
+        put(self.catalog / 'instructions/voice.md', 'Include the result.')
+        self.pin({'voice': {'mode': 'always'}})
+        original = '<!-- agent-harness:end -->\n<!-- agent-harness:begin -->'
+        self.agents.write_text(original)
+        self.cli('sync', self.catalog, error=True)
+        self.assertEqual(self.agents.read_text(), original)
+
     def test_private_trials_and_zip_include_only_explicit_files_outside_repositories(self):
         draft = self.private / 'my-test'
         put(draft / 'SKILL.md', skill('my-test').replace('name:', 'disable-model-invocation: true\nname:'))
@@ -152,6 +177,39 @@ class HarnessTest(unittest.TestCase):
         self.cli('trial', 'my-test', self.home / 'bad', '--include', 'references/link.md', error=True)
         self.assertFalse((self.home / 'bad').exists())
         self.assertFalse((self.project / 'leak.zip').exists())
+
+    def test_trial_cannot_create_a_missing_profile_or_skills_directory(self):
+        put(self.private / 'demo/SKILL.md', skill('demo'))
+        for folder in ('.agents', '.codex-work', '.claude', 'skills'):
+            with self.subTest(folder=folder):
+                self.cli('trial', 'demo', self.home / folder, error=True)
+                self.assertFalse((self.home / folder).exists())
+
+    def test_private_trial_files_are_owner_only_including_executables(self):
+        put(self.private / 'demo/SKILL.md', skill('demo'))
+        script = self.private / 'demo/scripts/example.sh'
+        put(script, 'echo test')
+        script.chmod(0o700)
+        lab = self.home / 'lab'
+        self.cli('trial', 'demo', lab, '--include', 'scripts/example.sh')
+        package = lab / '.agents/skills/demo'
+        self.assertEqual((package / 'SKILL.md').stat().st_mode & 0o777, 0o600)
+        self.assertEqual((package / 'scripts/example.sh').stat().st_mode & 0o777, 0o700)
+
+    def test_refresh_preserves_restricted_execute_permissions(self):
+        put(self.catalog / 'skills/demo/SKILL.md', skill('demo'))
+        script = self.catalog / 'skills/demo/scripts/example.sh'
+        put(script, 'echo test')
+        script.chmod(0o755)
+        self.pin({'demo': {'mode': 'auto', 'files': ['scripts/example.sh']}})
+        self.cli('sync', self.catalog)
+        installed = self.project / '.agents/skills/demo/scripts/example.sh'
+        installed.chmod(0o700)
+        script.write_text('echo updated')
+        self.pin(self.selection['skills'])
+        self.cli('sync', self.catalog)
+        self.assertEqual(installed.read_text(), 'echo updated')
+        self.assertEqual(installed.stat().st_mode & 0o777, 0o700)
 
     def test_preflight_rejects_linked_parents_local_edits_and_private_or_wrong_catalogs(self):
         put(self.catalog / 'skills/example/SKILL.md', skill('example'))
@@ -213,6 +271,40 @@ class HarnessTest(unittest.TestCase):
         put(self.project / '.agents/skills/demo/agents/openai.yaml', 'policy: {}')
         self.cli('check', error=True)
         self.cli('sync', self.catalog, error=True)
+
+    def test_selected_activation_mode_owns_claude_path_filters(self):
+        scoped = skill('demo').replace('name:', 'paths: ["old/*"]\nname:')
+        put(self.catalog / 'skills/demo/SKILL.md', scoped)
+        self.pin({'demo': {'mode': 'paths', 'paths': ['new/*']}})
+        self.cli('sync', self.catalog)
+        installed = self.project / '.agents/skills/demo/SKILL.md'
+        self.assertIn('new/*', installed.read_text())
+        for spec in ({'mode': 'auto'}, {'mode': 'action', 'when': 'editing a page'}, {'mode': 'manual'}):
+            with self.subTest(mode=spec['mode']):
+                self.select({'demo': spec})
+                self.cli('sync', self.catalog)
+                self.assertNotIn('paths:', installed.read_text())
+                self.cli('check')
+        put(self.private / 'demo/SKILL.md', scoped)
+        lab = self.home / 'lab'
+        self.cli('trial', 'demo', lab)
+        self.assertNotIn('paths:', (lab / '.agents/skills/demo/SKILL.md').read_text())
+
+    def test_trial_reports_omitted_adapter_and_keeps_explicit_metadata(self):
+        put(self.private / 'demo/SKILL.md', skill('demo'))
+        adapter = self.private / 'demo/agents/openai.yaml'
+        put(adapter, 'interface:\n  display_name: Demo\n')
+        result = self.cli('trial', 'demo', self.home / 'minimal')
+        self.assertIn('--include agents/openai.yaml', result.stderr)
+        lab = self.home / 'full'
+        self.cli('trial', 'demo', lab, '--include', 'agents/openai.yaml')
+        fields = yaml.safe_load((lab / '.agents/skills/demo/agents/openai.yaml').read_text())
+        self.assertEqual(fields['interface']['display_name'], 'Demo')
+        self.assertFalse(fields['policy']['allow_implicit_invocation'])
+        adapter.unlink()
+        adapter.symlink_to('missing')
+        self.cli('trial', 'demo', self.home / 'broken', '--mode', 'auto', error=True)
+        self.assertFalse((self.home / 'broken').exists())
 
 
 if __name__ == '__main__':

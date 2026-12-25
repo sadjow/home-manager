@@ -13,8 +13,10 @@ weights and other data need separate backups.
    own verified key. Check disk space and outbound access to the Nix caches.
 2. Use the Home Manager checkout containing this script, with Python 3.10+ and
    Nix available. Check the [instruction projections](AGENT_HARNESS.md#change-my-instructions)
-   and the Claude adapter against the active Mac files. Provisioning renders
-   the Linux instructions separately and preserves local edits on the VM.
+   and the Claude adapter against the active Mac files. The script takes
+   both programs and instruction sources from its own checkout, including
+   uncommitted changes. It renders Linux instructions separately and preserves
+   local edits on the VM.
 3. Replace `my-dev-host` with the verified alias. Use `--aws` for the existing
    AWS Vault profile groups. Omit it on machines that should have no AWS settings.
 
@@ -58,14 +60,22 @@ skills, keeps existing jq and tmux installations and runs Rex's agent setup
 for the installed Codex and Claude profiles. Review new hooks through the
 client, including `/hooks` in each Codex profile where required. Existing
 systemd user units are preserved. If a server fails to answer, inspect its
-state before changing it. Restarting a server can interrupt other work.
+state before changing it. The installer warns when the client and running
+server versions differ. Compare the `rex_version` fields of `rex version --json`
+and `rex --autostart=false whoami --json` on the VM. Schedule any restart
+separately after checking for active sessions. Restarting a server can
+interrupt other work.
 
 The second command installs the [agent commands](AGENT_HARNESS.md), selected
 public dependencies and Linux instructions. It reconciles only the VM's
 private selection. Set up that selection on the VM before migration if
 private workflows must stay enabled. Neither command reapplies Git, T3, AWS
 or disk settings. The Rex-only path leaves instructions and profile selections
-untouched. Check the server, login environment and persistence separately.
+untouched. A full setup writes instructions, installs providers and applies
+any requested AWS metadata before attempting the two additional profiles.
+If either fails, the installer still tries the other and exits with an error.
+Review the failure before retrying just the affected command. Check the server,
+login environment and persistence separately.
 
 ```sh
 ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "$host" \

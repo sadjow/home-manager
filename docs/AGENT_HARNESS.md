@@ -84,19 +84,29 @@ and rerun to opt out. Changes inside a selected skill are live. For a rename,
 change the directory and selection together before reconciling.
 
 Mac activation and Linux harness installation run the same reconciler. It
-preflights the selection and preserves unrelated files. It retires matching
+checks the selection before writing links. It creates missing profile
+directories with mode 700 and preserves existing permissions. It retires matching
 legacy links, including shared links and dangling links, without deleting the
-sources. A link to an existing directory without `SKILL.md` is reported for
-review. Check it before restoring a previously missing skill. Invalid selections
-stop reconciliation, so correct them and rerun before relying on an opt-out.
+sources. Each successful selection records its links in the private, host-local
+`~/.local/state/agent-harness/private-links` file. Opting out retires these
+links even when `SKILL.md` is temporarily absent. If both the file and the
+record are missing for an existing directory, review the link before
+restoring the skill. The command preserves such links and prints a warning.
+An invalid selection, including a missing checkout for a selected skill,
+stops reconciliation and can fail a Mac switch. Correct it and rerun before
+relying on an opt-out.
 Roll back by restoring the intended profile lines and rerunning the command.
 Do not restore the old shared links.
 
-Codex sees `~/.agents/skills` across profiles. The installer never accepts
-`agents` as a private destination. Cursor's user directory and integrations
-that only scan the shared directory cannot isolate accounts this way. A
-profile controls discovery. Processes running as the same OS user may still
-read files. Use separate OS accounts or machines for access isolation.
+The selection controls where links are created. Several clients can read the
+same directory. Codex sees `~/.agents/skills` across profiles, so the installer
+rejects `agents` as a private destination. [OpenCode](https://opencode.ai/docs/skills/)
+also reads `~/.claude/skills`. [Cursor and Grok Build](https://cursor.com/docs/context/skills)
+document compatibility with both `~/.claude/skills` and `~/.codex/skills`.
+Their user-level directories can serve multiple accounts. Use a private trial
+or a dedicated profile after checking the other clients' discovery paths.
+Use separate OS accounts or machines if another process must be unable to
+read the files.
 
 If a workflow is required before a sensitive action, enable it in the intended
 profile on that machine. For example, AWS work pauses when the required
@@ -118,9 +128,11 @@ agent-harness claude-zip my-checklist "$parent/my-checklist.zip" --include refer
 The trial is a snapshot with native discovery paths for both clients. Open
 that directory in a fresh session. Invoke `$my-checklist` in Codex or
 `/my-checklist` in Claude Code. Repeat with `--mode auto` in another new
-directory to check implicit selection. For a skill with a Codex adapter,
-include `--include agents/openai.yaml` for the automatic trial. A source
-that disables implicit selection needs an explicit change before an auto test.
+directory to check implicit selection. Only the owner can read the trial
+files by default. If the skill has a Codex adapter, pass
+`--include agents/openai.yaml` to keep its metadata. A manual trial warns
+when it substitutes a minimal explicit-invocation policy. An automatic trial
+requires the existing adapter and rejects a manual-only policy.
 
 For a personal experiment next to a team project, run
 `claude --add-dir "$parent/lab"` from the project for that session. For
@@ -212,7 +224,11 @@ maintainers refreshing snapshots need access to that checkout.
 | `paths` | Add a project route and Claude Code's native skill path globs. Codex uses the text route. |
 | `auto` | Offer the workflow for model selection. A precise name helps discovery. |
 | `manual` | Require explicit invocation through Codex's policy and Claude Code's frontmatter. |
-| `off` | Remove the managed package and its route. Other installations are independent. |
+| `off` | Remove the managed package and its route. The entry reserves its project name. Remove it and sync before reusing that name locally. |
+
+The selection owns Claude Code's file filters. Only `paths` installs globs,
+using the project's patterns. Other modes and private trials remove source
+globs. Review the scope before choosing `auto` for a previously scoped skill.
 
 Keep the project's setup commands, invariants and routes to detailed docs
 outside the generated section. If a project already has `CLAUDE.md`, put
@@ -241,10 +257,16 @@ or changed managed file stops the sync for review. Resolve it before retrying.
 Change the revision to upgrade, or restore a complete previously reviewed
 snapshot to roll back. Removing an entry retires its managed files.
 
-Use `agent-harness check` in CI after checkout. The portable command is
-[one Python script](../scripts/agent-harness) with PyYAML and Git for refreshes.
+The sync command distributes the selected workflows. For CI, separately
+vendor a reviewed copy of [the checker](../scripts/agent-harness) as
+`tools/agent-harness` in the consuming project. Record its source revision
+and install PyYAML through the project's dependency lock. Run
+`python3 tools/agent-harness check` from the checkout root. Only a catalog
+refresh needs Git and the catalog checkout.
 The offline check verifies declared files, executable bits, links and the
-managed instruction block against the lock. To verify provenance, regenerate
+managed instruction block against the lock. It requires that block for
+`always`, `action` and `paths`, and rejects leftover routes when none apply.
+To verify provenance, regenerate
 from the approved catalog and review the diff as well. The lock alone cannot
 prove who approved a change.
 
