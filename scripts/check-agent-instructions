@@ -21,9 +21,16 @@ set -euo pipefail
 # of any kind can take before a skill loads.
 word_budget=1906
 
-words=$(wc -w < home/AGENTS.md | tr -d ' ')
-if (( words > word_budget )); then
-  echo "global instructions have $words words, over the $word_budget-word budget; trim them, move conditional guidance to a skill, or raise the budget with its reason" >&2
-  exit 1
-fi
-echo "Global instructions: $words of $word_budget words."
+for target in macos linux portable communication; do
+  rendered=$(python3 scripts/render-agent-instructions "$target")
+  if [[ "$target" == macos ]] && ! printf '%s\n' "$rendered" | cmp -s - home/AGENTS.md; then
+    echo "Regenerate home/AGENTS.md from home/instructions/ with scripts/render-agent-instructions macos." >&2
+    exit 1
+  fi
+  words=$(printf '%s\n' "$rendered" | wc -w | tr -d ' ')
+  if (( words > word_budget )); then
+    echo "$target instructions have $words words, over the $word_budget-word budget. Move conditional guidance to a skill or document a new budget." >&2
+    exit 1
+  fi
+  echo "$target instructions: $words of $word_budget words."
+done

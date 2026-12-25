@@ -1,9 +1,8 @@
 { config, pkgs, lib, skills, ... }:
 
 let
-  claudeProfiles = import ./claude/profiles.nix;
-  claudeSkillDirectories = map (directory: "${directory}/skills")
-    ([ claudeProfiles.default ] ++ lib.attrValues claudeProfiles.isolated);
+  tools = import ./agent-tools.nix { inherit pkgs; };
+  claudeSkillDirectories = map (directory: "${directory}/skills") tools.claude;
   skillDirectories = [
     ".agents/skills"
     ".codex/skills"
@@ -89,11 +88,11 @@ in {
     message = "Public and upstream skill ownership must not overlap.";
   }];
 
+  home.packages = lib.attrValues tools.commands;
   home.file = publicSkillFiles // upstreamSkillFiles;
 
   # Discover private content only at activation, outside Nix evaluation and the store.
   home.activation.privateAgentSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    run ${pkgs.bash}/bin/bash ${../scripts/link-private-skills} \
-      "$HOME/.config/skills-private" ${lib.escapeShellArgs skillDirectories}
+    run ${lib.getExe tools.commands.agent-private-skills}
   '';
 }

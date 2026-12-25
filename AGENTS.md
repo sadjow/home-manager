@@ -20,28 +20,13 @@ nix flake show                                   # list outputs
 nix-collect-garbage -d                           # garbage collection
 ```
 
-## Layout
+## Where to look
 
-- `flake.nix`: inputs (nixpkgs, home-manager, darwin, devenv, claude-code) and aarch64-darwin outputs
-- `darwin-configuration.nix`: nix-darwin system configuration (hostname, system-level settings)
-- `home.nix`: main home-manager configuration importing the modules below and defining packages
-- `home/nix/default.nix`: user Nix settings and authentication
-- `home/nix/caches.nix`: binary cache catalog applied through Home Manager for all projects
-- `home/shell.nix`: zsh with asdf-vm and global direnv hooks for login and interactive shells (`docs/DIRENV_INTEGRATION.md`)
-- `home/ssh.nix`: SSH client defaults written to `~/.ssh/config`; host entries stay in the unmanaged `~/.ssh/config.local`
-- `home/one-password.nix`: 1Password CLI and `op-shared-session`, which takes `op` arguments and runs `op` in the tmux session `op-shared-session` (`scripts/op-shared-session` and `scripts/op-shared-session-broker`), so that commands started without a terminal reuse one desktop-app authorization; the launchd agent `org.nix-community.home.op-shared-session` starts that session on its own tmux server, so that macOS attributes `op` to no application and does not ask to access data from other apps
-- `home/rex.nix`: the `rex` command for the Rex terminal, which is installed by hand in `/Applications/Rex.app` because it updates itself; the module links the command into `~/.local/bin`, keeps Rex's own directory first on `PATH` in shells that Rex opens, sets Rex as the external terminal of Visual Studio Code and Cursor, and installs Rex's skill and session-start hook into every Claude Code and Codex profile (`README.md`, Rex terminal section)
-- `home/agent-skills.nix`: public skill installation and private checkout links (workflow in `README.md`, Agent skills section)
-- `home/claude-code.nix` and `home/claude/`: authored Claude Code configuration (`docs/CLAUDE_CODE_INTEGRATION.md`, ownership boundary in `home/claude/README.md`)
-- `home/claude-desktop.nix`: launcher apps and commands that start Claude Desktop with a separate data folder for each isolated Claude Code profile (`README.md`, Claude Desktop accounts section)
-- `home/chatgpt-desktop.nix`: launcher apps and commands that start the ChatGPT desktop app with a separate data folder and Codex home for each isolated Codex profile (`README.md`, ChatGPT desktop accounts section)
-- `home/editor-setting.nix`: the activation command, shared by `home/claude-code.nix` and `home/rex.nix`, that sets one key in the user `settings.json` of a VS Code family editor through `scripts/set-jsonc-setting.js`
-- `home/default-apps.nix`: the activation command that makes Visual Studio Code the macOS default app for code files through `scripts/set-default-app.js` (`README.md`, Default app for code files section)
-- `home/desktop-launcher/`: the launcher app builder and icon template that `home/claude-desktop.nix` and `home/chatgpt-desktop.nix` share
-- `home/organizations.nix`: organization display names and accent colors shared by `home/t3-code.nix` and the desktop launcher apps
-- `home/codex.nix`, `home/codex/profiles.nix`, and `home/codex/launcher.nix`: Codex defaults, isolated profiles, and the launcher that starts `codex` and each profile command with the start folder trusted (`README.md`, Codex permissions section)
-- `home/t3-code.nix`: T3 Code provider instances reconciled into `~/.t3/userdata/settings.json` (`README.md`, T3 Code providers section)
-- `.agents/skills/`: skills for this repository only, discovered there by Codex and through the links in `.claude/skills/` by Claude Code
+- [Repository layout](README.md#configuration-structure) maps the Nix modules, launchers and scripts.
+- For personal guidance, profile selection, trials or catalog changes, use `manage-agent-harness` and the [operating guide](docs/AGENT_HARNESS.md). Edit `home/instructions/` and regenerate `home/AGENTS.md`. Keep private data out of this public repository and Nix.
+- Use [Linux recovery](docs/REMOTE_LINUX.md) for remote installation. Keep the payload allowlists and preservation of existing VM state covered by tests.
+- Check [Claude Code integration](docs/CLAUDE_CODE_INTEGRATION.md) and [file ownership](home/claude/README.md) before changing settings, agent definitions or hooks.
+- Project skills live in `.agents/skills/` with relative directory links in `.claude/skills/`. For flake input refreshes, use `update-flake-inputs`.
 
 ## Rules
 

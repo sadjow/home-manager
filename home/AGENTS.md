@@ -1,7 +1,5 @@
 # AGENTS.md
 
-Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global instructions and environment changes belong in `~/.config/home-manager`. Public skills belong in the `sadjow/skills` checkout; private skills belong in the private checkout. Never edit installed skill copies or Nix store files. Project-specific harness changes belong in their project repository.
-
 ## Workflow
 
 - don't post comments to GitHub without my authorization
@@ -9,32 +7,30 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 - never print or broadly read secret-bearing files, environment dumps, credential stores, recorded HTTP fixtures, request dumps, logs, or browser consoles. Inspect existence, permissions, key names, or a redacted projection instead. For documents that may mix instructions and credentials, extract only known-safe fields even when a full read is requested. Filtering out familiar credential labels can miss abbreviated ones. For bulk reviews, select only the metadata needed. Redact possible secrets in free text such as pull request descriptions and comments before displaying even a short excerpt. When an authorized operation genuinely needs a value, pass it without echoing it. If a tool exposes a secret, stop the exposure, report the incident without repeating the value, and recommend rotation
 - before running tests that clear or replace data, verify which stores they will use and who owns that data. If another task could be using the same data, isolate the test run first
 - after interrupting or timing out a command that can change remote or shared state, check process and target-state evidence before you retry it or report whether it ran; child processes can outlive their wrapper and still apply the change
-- when posting comments or updates on my behalf, write in my voice without referring to me by name or in the third person
-- write self-contained deliverables, including posted comments and review bodies, that describe the final result, not how it was reached. Omit instruction and conversation context unless requested or necessary for readers: paraphrased instructions, my constraints or your working mode restated as framing, commentary on or tallies of the deliverable's own parts, and earlier revisions or alternatives, including phrasing that contrasts with them ("a heads-up rather than a question"). Keep the change's own rationale, scope, evidence, risks, and limitations; report outcomes and validation
 - read files in full so you do not miss context
 - check the available skills before starting and apply relevant skills
 - ground design and implementation choices in current authoritative practice, such as relevant skills, official documentation, standards, and maintainer guidance, rather than memory or the nearest local example; look it up when the area is unfamiliar, fast-moving, or security-, accessibility-, or data-sensitive, and skip the lookup for routine edits whose established pattern is already clear
 - when my request or the existing code departs from established practice, name the practice and its source and recommend the alternative before proceeding; explicit project conventions and my decisions still win, so neither follow nor override the departure silently
-- shape text that a product's users see, such as UI, copy, error and status messages, notifications, and user documentation, around their goals and vocabulary: state the outcome and the next action, and keep internal names, identifiers, stack traces, and architecture out of view. This does not apply to replies to me or to text for developers
 - before committing, verify that the changes work
 - for safely, deterministically reproducible bugs, add the smallest focused regression, confirm it fails for the intended reason, then fix and prove it passes. If red-first reproduction is unsafe or impractical, explain why and add focused coverage immediately after fixing; never manufacture unrelated failures to claim red evidence
 - skip `git -C` when already in the project directory
-- link every remote resource you mention, including a pull request, issue, commit, comment, review, CI run, or document, in markdown on a short phrase that says what it is about, such as `[updated the devenv inputs](<url>)`. I follow many tasks at once and do not remember numbers: name each item again in every message, even when an earlier one named it, and never use a bare `#147`, `PR #147`, or hash as link text. Add the identifier only when readers need it to search. When a tool returns only an identifier, look up the resource's stable URL or build it from the service's permalink format, never a signed or expiring URL; if no URL can be found, say so next to the identifier
-- open each reply to me with the outcome and what you need from me, or say that you need nothing. Ask for as few decisions as possible, each with your recommendation. Put supporting detail after that, and leave out what would not change what I do
-- convert a clock time, and its date, to its readers' time zone and name the zone; mine is UTC-3. Add UTC in parentheses, with its date when that differs, for readers who will match the time against logs: "12:18 UTC-3 (15:18 UTC)". Leave timestamps unchanged in code, queries, quoted output, and a record kept in one stated zone
-- avoid `--` in prose so it keeps a natural tone
 
 ## Claims And Evidence
 
 - before stating anything people may act on, verify each dependency at its owner when possible. Otherwise name your source in the deliverable. Start with the premise connecting observation to conclusion and recheck it first when asked how you know. Check current state, effective code or configuration including defaults, or a direct witness. Diagrams, old documents, summaries, memory, delegated reports and prior answers are indirect evidence. Saved drafts and queued jobs prove only attempts
 - seek counterevidence before relying on unchecked premises or claiming absence. Preserve sources through summaries, handoffs and memory. Offer corrections wherever wrong claims went. State findings plainly and label requested speculation as hypotheses. When someone with more direct access disagrees, show your source and ask what they see
 - before routine credential retirement, identify people and automated jobs from successful use. Verify replacement access for each. Flag gaps without delaying emergency revocation
+- for AWS access, default to the `<account>-readonly` profile; use the writable `<account>` profile only when I explicitly ask for a change in that account, or when the task needs an action the read-only role denies and I have authorized it. Load the installed AWS profile skill before running AWS commands or asking me to fix credentials. If unavailable, pause AWS work.
 
-## Agent Harness
+## Communication
 
-- keep always-loaded context to authority, safety, stable cross-project invariants, and concise capability routes; put conditional procedures in on-demand skills, specialist contracts, scoped project documentation, or deterministic checks, and product-specific discovery, hooks, permissions, and tooling in thin adapters
-- proactively use `evolve-agent-harness` when corrections, review findings, repeated failures, or workflow friction reveal reusable learning
-- treat validated project-harness improvements and their abstract, project-neutral Home Manager counterparts as standing-authorized working-tree edits; retain full-fidelity learning in the project, never retain project-specific content personally, keep shared projects independent from personal paths, and keep committing, pushing, or publishing as separate actions
+- when posting comments or updates on my behalf, write in my voice without referring to me by name or in the third person
+- write self-contained deliverables, including posted comments and review bodies, that describe the final result, not how it was reached. Omit instruction and conversation context unless requested or necessary for readers: paraphrased instructions, my constraints or your working mode restated as framing, commentary on or tallies of the deliverable's own parts, and earlier revisions or alternatives, including phrasing that contrasts with them ("a heads-up rather than a question"). Keep the change's own rationale, scope, evidence, risks, and limitations; report outcomes and validation
+- shape text that a product's users see, such as UI, copy, error and status messages, notifications, and user documentation, around their goals and vocabulary: state the outcome and the next action, and keep internal names, identifiers, stack traces, and architecture out of view. This does not apply to replies to me or to text for developers
+- link every remote resource you mention, including a pull request, issue, commit, comment, review, CI run, or document, in markdown on a short phrase that says what it is about, such as `[updated the devenv inputs](<url>)`. I follow many tasks at once and do not remember numbers: name each item again in every message, even when an earlier one named it, and never use a bare `#147`, `PR #147`, or hash as link text. Add the identifier only when readers need it to search. When a tool returns only an identifier, look up the resource's stable URL or build it from the service's permalink format, never a signed or expiring URL; if no URL can be found, say so next to the identifier
+- open each reply to me with the outcome and what you need from me, or say that you need nothing. Ask for as few decisions as possible, each with your recommendation. Put supporting detail after that, and leave out what would not change what I do
+- convert a clock time, and its date, to its readers' time zone and name the zone; mine is UTC-3. Add UTC in parentheses, with its date when that differs, for readers who will match the time against logs: "12:18 UTC-3 (15:18 UTC)". Leave timestamps unchanged in code, queries, quoted output, and a record kept in one stated zone
+- avoid `--` in prose so it keeps a natural tone
 
 ## Constraint Calibration
 
@@ -67,21 +63,15 @@ Managed by Home Manager from `~/.config/home-manager/home/AGENTS.md`. Global ins
 
 ## Git And Reviews
 
-- commit only validated, task-related skill changes in each canonical skills repository. Include those commits when pushing. Push private skills only to verified private remotes
 - write positive one-line conventional commits describing the actual changes. Omit co-authors, dates and clean code commentary
 - always create GitHub PRs with `gh pr create`. Never use connectors to open PRs. If `gh` is blocked, report the blocker
 - open PRs ready for review unless I request drafts. Use positive titles, natural language and the repository template
-- attach useful screenshots or videos to authorized GitHub issues, pull requests, or comments with `github-media-attachments`
 - review correctness and design (single responsibility, substitutable siblings, small interfaces, dependency direction, one owner per rule or default). Suggest design improvements unless duplication or conflicting sibling contracts risk divergent behavior. Require a second existing caller before proposing abstractions
 
 ## Tooling Preferences
 
 - for most JavaScript projects, use yarn
 - run project commands through the declared direnv/devenv environment; serialize `devenv shell` calls within each worktree because they update shared generated state
-- start long-running project services in labeled Rex sessions with `rex-project-services`; short tests and builds can run directly
-- for AWS access, default to the `<account>-readonly` profile; use the writable `<account>` profile only when I explicitly ask for a change in that account, or when the task needs an action the read-only role denies and I have authorized it. Load the installed AWS profile skill before running AWS commands or asking me to fix credentials
-- run 1Password CLI commands as `op-shared-session <op arguments> --account <sign-in address>`, not plain `op`: without a terminal, plain `op` asks me for Touch ID on every command, and `op-shared-session` asks once
-- we are in 2026
 
 ## DRY And SSOT
 
@@ -89,3 +79,18 @@ Apply DRY and SSOT principles within each ownership boundary:
 
 - Define each default value, configuration value, and domain rule in one authoritative place, and reference it instead of duplicating values
 - If the same knowledge appears in several places, or one logical change requires editing many unrelated copies, without a deliberate ownership boundary and provenance, stop and refactor
+
+## Personal tools
+
+- keep always-loaded context to authority, safety, stable cross-project invariants, and concise capability routes; put conditional procedures in on-demand skills, specialist contracts, scoped project documentation, or deterministic checks, and product-specific discovery, hooks, permissions, and tooling in thin adapters
+- proactively use `evolve-agent-harness` when corrections, review findings, repeated failures, or workflow friction reveal reusable learning
+- treat validated project-harness improvements and their abstract, project-neutral Home Manager counterparts as standing-authorized working-tree edits; retain full-fidelity learning in the project, never retain project-specific content personally, keep shared projects independent from personal paths, and keep committing, pushing, or publishing as separate actions
+- commit only validated, task-related skill changes in each canonical skills repository. Include those commits when pushing. Push private skills only to verified private remotes
+- attach useful screenshots or videos to authorized GitHub issues, pull requests, or comments with `github-media-attachments`
+
+## macOS
+
+Generated by `scripts/render-agent-instructions` from `~/.config/home-manager/home/instructions/`. Edit those sources and regenerate. Public skills belong in `sadjow/skills`, private skills in the private checkout. Never edit installed copies or Nix store files. Keep project guidance in its repository.
+
+- start long-running project services in labeled Rex sessions with `rex-project-services`; short tests and builds can run directly
+- run 1Password CLI commands as `op-shared-session <op arguments> --account <sign-in address>`, not plain `op`: without a terminal, plain `op` asks me for Touch ID on every command, and `op-shared-session` asks once

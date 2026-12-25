@@ -45,38 +45,30 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 
 ## Configuration Structure
 
-```text
-├── flake.nix              # Flake definition with inputs and outputs
-├── flake.lock             # Locked dependency versions
-├── darwin-configuration.nix # nix-darwin system config (hostname, etc.)
-├── home.nix               # Main home-manager configuration
-├── home/
-│   ├── AGENTS.md          # Shared global agent instructions
-│   ├── claude/            # Authored Claude Code configuration
-│   ├── nix/
-│   │   ├── caches.nix     # Binary cache URLs and public keys
-│   │   └── default.nix    # User Nix settings
-│   ├── agent-skills.nix   # Pinned public skills and local private links
-│   ├── claude-code.nix    # Claude Code integration
-│   ├── chatgpt-desktop.nix # ChatGPT desktop launcher apps, one per account
-│   ├── claude-desktop.nix # Claude Desktop launcher apps, one per account
-│   ├── codex/             # Codex profiles shared with T3 Code
-│   ├── codex.nix          # Codex CLI, defaults, and isolated profiles
-│   ├── default-apps.nix   # Visual Studio Code as the macOS default app for code files
-│   ├── desktop-launcher/  # Builder and icon template shared by the desktop launcher apps
-│   ├── editor-setting.nix # Activation command that sets one user setting of a VS Code family editor
-│   ├── organizations.nix  # Organization names and colors shared by T3 Code and the desktop launcher apps
-│   ├── rex.nix            # `rex` command for the Rex terminal installed in /Applications; Rex as the editors' external terminal; Rex for Agents in every agent profile
-│   ├── t3-code.nix        # T3 Code provider instances
-│   └── shell.nix          # Shell configuration (zsh/bash with global direnv)
-├── docs/
-│   ├── AGENT_HARNESS_SKILL_LINEAGE.md # Personal and project skill feedback loop
-│   └── CHANNEL_STRATEGY.md             # Nixpkgs channel strategy and alternatives
-├── overlays/
-│   └── README.md          # Information about custom overlays
-├── AGENTS.md              # Shared repository guidance for coding agents
-└── README.md              # This file
-```
+- `flake.nix`: inputs (nixpkgs, home-manager, darwin, devenv, claude-code) and aarch64-darwin outputs
+- `darwin-configuration.nix`: nix-darwin system configuration (hostname, system-level settings)
+- `home.nix`: main home-manager configuration importing the modules below and defining packages
+- `home/nix/default.nix`: user Nix settings and authentication
+- `home/nix/caches.nix`: binary cache catalog applied through Home Manager for all projects
+- `home/shell.nix`: zsh with asdf-vm and global direnv hooks for login and interactive shells (`docs/DIRENV_INTEGRATION.md`)
+- `home/ssh.nix`: SSH client defaults written to `~/.ssh/config`; host entries stay in the unmanaged `~/.ssh/config.local`
+- `home/one-password.nix`: 1Password CLI and `op-shared-session`, which takes `op` arguments and runs `op` in the tmux session `op-shared-session` (`scripts/op-shared-session` and `scripts/op-shared-session-broker`), so that commands started without a terminal reuse one desktop-app authorization; the launchd agent `org.nix-community.home.op-shared-session` starts that session on its own tmux server, so that macOS attributes `op` to no application and does not ask to access data from other apps
+- `home/rex.nix`: the `rex` command for the Rex terminal, which is installed by hand in `/Applications/Rex.app` because it updates itself; the module links the command into `~/.local/bin`, keeps Rex's own directory first on `PATH` in shells that Rex opens, sets Rex as the external terminal of Visual Studio Code and Cursor, and installs Rex's skill and session-start hook into every Claude Code and Codex profile (`README.md`, Rex terminal section)
+- `home/instructions/` and `scripts/render-agent-instructions` compose personal instructions and the live Mac projection in `home/AGENTS.md`
+- `home/agent-skills.nix` installs public skills. `home/agent-tools.nix` packages the workflow commands for Mac and Linux. See [agent instructions and skills](docs/AGENT_HARNESS.md)
+- `scripts/provision-linux` and `scripts/install-linux-agents` maintain the personal VM through explicit source lists. See [Linux recovery](docs/REMOTE_LINUX.md)
+- `home/claude-code.nix` and `home/claude/`: authored Claude Code configuration (`docs/CLAUDE_CODE_INTEGRATION.md`, ownership boundary in `home/claude/README.md`)
+- `home/claude-desktop.nix`: launcher apps and commands that start Claude Desktop with a separate data folder for each isolated Claude Code profile (`README.md`, Claude Desktop accounts section)
+- `home/chatgpt-desktop.nix`: launcher apps and commands that start the ChatGPT desktop app with a separate data folder and Codex home for each isolated Codex profile (`README.md`, ChatGPT desktop accounts section)
+- `home/editor-setting.nix`: the activation command, shared by `home/claude-code.nix` and `home/rex.nix`, that sets one key in the user `settings.json` of a VS Code family editor through `scripts/set-jsonc-setting.js`
+- `home/default-apps.nix`: the activation command that makes Visual Studio Code the macOS default app for code files through `scripts/set-default-app.js` (`README.md`, Default app for code files section)
+- `home/desktop-launcher/`: the launcher app builder and icon template that `home/claude-desktop.nix` and `home/chatgpt-desktop.nix` share
+- `home/organizations.nix`: organization display names and accent colors shared by `home/t3-code.nix` and the desktop launcher apps
+- `home/codex.nix`, `home/codex/profiles.nix`, and `home/codex/launcher.nix`: Codex defaults, isolated profiles, and the launcher that starts `codex` and each profile command with the start folder trusted (`README.md`, Codex permissions section)
+- `home/t3-code.nix`: T3 Code provider instances reconciled into `~/.t3/userdata/settings.json` (`README.md`, T3 Code providers section)
+- `.agents/skills/`: skills for this repository only, discovered there by Codex and through the links in `.claude/skills/` by Claude Code
+
+See the [agent harness plan](docs/AGENT_HARNESS_PLAN.md) for rollout and verification.
 
 ## Included Packages
 
@@ -317,6 +309,8 @@ organization's display name and accent color to `home/organizations.nix`.
 
 ## Rex terminal
 
+For a personal Linux server and the Mac session picker, see [Rex on Linux](docs/REMOTE_LINUX.md#rex-and-personal-agent-instructions).
+
 Rex is installed by hand in `/Applications/Rex.app`, because Rex updates
 itself. `home/rex.nix` links the `rex` command into `~/.local/bin`, and it
 keeps Rex's own directory first on `PATH` in shells that Rex opens.
@@ -460,16 +454,25 @@ Home Manager does not run npm or fetch a moving skills branch during activation.
 Unmodified upstream skills keep their existing installer-managed source; their
 installation commands are in the public repository's upstream catalog.
 
-Optional private skills stay in a separate authenticated checkout at
-`~/.config/skills-private`. Clone that repository using your configured Git
-credentials and restrict its directory permissions to `700`. During activation,
-Home Manager discovers `skills/*/SKILL.md` in that checkout and creates local links
-for the same discovery directories. Each link resolves to the same private
-checkout, so edits there are available through every link without republishing.
-New or renamed private skills need another activation to reconcile their links.
-No private contents or skill-name inventory are read
-at Nix evaluation time or copied into the Nix store. A missing checkout is allowed;
-an unrelated existing destination is preserved and reported as a conflict.
+### Personal instructions, private skills and team workflows
+
+[Agent instructions and skills](docs/AGENT_HARNESS.md) covers the host-specific
+instructions, personal preferences, private tests, exports, team catalogs and
+activation modes. The [implementation plan](docs/AGENT_HARNESS_PLAN.md) records
+what has been verified.
+
+Private skills are opt-in per profile. Author them in the separate private
+checkout at `~/.config/skills-private`. Select each profile and skill in
+`~/.config/agent-harness/private-skills` on the intended machine. Run
+`agent-private-skills` to apply that selection immediately. An empty or absent
+selection retires previously managed links. This keeps experiments out of
+shared discovery directories and leaves the private sources intact. The
+private checkout and selection stay outside Nix evaluation and the store.
+
+Use `agent-harness trial` or `agent-harness claude-zip` for a private test.
+Maintainers use `agent-harness sync` and `agent-harness check` for a project's
+reviewed organization snapshot. Projects work from their own checkout without
+this personal configuration.
 
 ### Verify installation
 
@@ -609,7 +612,7 @@ home.packages = [
 The configuration is modular. Key files to modify:
 
 - **`home.nix`**: Main package list and basic settings
-- **`home/AGENTS.md`**: Shared global instructions for supported coding agents, held to a word budget (see [Context Budget](docs/CLAUDE_CODE_INTEGRATION.md#context-budget))
+- **[`home/instructions/`](home/instructions)** holds the sources for the generated personal instructions (see [Context Budget](docs/CLAUDE_CODE_INTEGRATION.md#context-budget))
 - **`home/claude/`**: Authored Claude Code settings, agents, commands, and hooks
 - **`home/claude-code.nix`**: Claude Code file ownership and runtime-state boundary
 - **`home/nix/default.nix`**: User Nix settings

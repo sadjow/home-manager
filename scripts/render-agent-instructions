@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Compose personal instructions. Only the macOS projection is tracked."""
+import argparse
+from pathlib import Path
+
+
+PORTABLE = ('safety', 'communication', 'engineering')
+TARGETS = {
+    'communication': ('communication',),
+    'portable': PORTABLE,
+    'linux': (*PORTABLE, 'personal', 'linux'),
+    'macos': (*PORTABLE, 'personal', 'macos'),
+}
+
+
+def render(home, target):
+    fragments = home / 'instructions'
+    blocks = [] if target == 'communication' else ['# AGENTS.md']
+    for name in TARGETS[target]:
+        path = fragments / f'{name}.md'
+        if fragments.is_symlink() or path.is_symlink() or not path.is_file():
+            raise SystemExit(f'Expected an instruction source at {path}')
+        blocks.append(path.read_text().strip())
+    return '\n\n'.join(blocks) + '\n'
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('target', choices=TARGETS)
+    args = parser.parse_args()
+    print(render(Path(__file__).resolve().parents[1] / 'home', args.target), end='')

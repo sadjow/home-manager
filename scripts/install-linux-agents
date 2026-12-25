@@ -1,22 +1,44 @@
 #!/usr/bin/env python3
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
 
+def install_link(source, link):
+    if link.is_symlink() and link.readlink() == source:
+        return
+    if link.exists() or link.is_symlink():
+        print(f'Keeping existing {link}')
+        return
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(source)
+
+
 def install_commands(home, profile):
-    destination = home / '.local/bin'
-    destination.mkdir(parents=True, exist_ok=True)
     for command in sorted((profile / 'bin').iterdir()):
-        link = destination / command.name
-        if link.is_symlink() and link.readlink() == command:
-            continue
-        if link.exists() or link.is_symlink():
-            print(f'Keeping existing {link}')
-            continue
-        link.symlink_to(command)
+        install_link(command, home / '.local/bin' / command.name)
+
+
+def install_skills(home, profile, providers):
+    source = profile / 'share/skills'
+    if not source.is_dir():
+        return
+    # Codex reads .agents in every profile. Claude scans each account separately.
+    directories = {home / '.agents', home / '.claude'}
+    for instance in providers.values():
+        path = instance.get('config', {}).get('homePath')
+        if path and instance['driver'] == 'claudeAgent':
+            directories.add(home / path.removeprefix('~/'))
+    for directory in directories:
+        if directory.parent != home or directory.is_symlink() or (directory / 'skills').is_symlink():
+            raise SystemExit(f'Cannot install skills under {directory}')
+        for skill in sorted(source.iterdir()):
+            if not (skill / 'SKILL.md').is_file():
+                raise SystemExit(f'Missing packaged skill at {skill}')
+            install_link(skill, directory / 'skills' / skill.name)
 
 
 def configure_opencode(directory, defaults):
@@ -84,24 +106,78 @@ def add_providers(settings, defaults, preferences=None):
         new.replace(settings)
 
 
-def main(preferences=None):
-    home = Path.home()
-    profile = home / '.local/state/home-manager-agents/profile'
+def build_profile(nix, profile, package):
     profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if profile.exists() or profile.is_symlink():
-        if not profile.is_symlink() or not profile.readlink().match('/nix/store/*-remote-agents'):
+        if not profile.is_symlink() or not profile.readlink().match(f'/nix/store/*-{package}'):
             raise SystemExit(f'Keeping unrelated path at {profile}')
-    nix = shutil.which('nix') or home / '.nix-profile/bin/nix'
-    if not Path(nix).is_file():
-        nix = '/nix/var/nix/profiles/default/bin/nix'
     subprocess.run([
         nix, '--extra-experimental-features', 'nix-command flakes', 'build',
-        '--no-update-lock-file', '--out-link', profile, '.#remote-agents',
+        '--no-update-lock-file', '--out-link', profile, f'.#{package}',
     ], cwd=Path(__file__).resolve().parents[1], check=True)
+
+
+def setup_rex(home, profile, providers):
+    rex = home / '.local/bin/rex'
+    install_link(profile / 'bin/rex', rex)
+    if not rex.samefile(profile / 'bin/rex'):
+        raise SystemExit('Review the existing Rex installation before enabling the server.')
+    for name in ('tmux', 'jq'):
+        if not shutil.which(name) and (profile / 'bin' / name).is_file():
+            install_link(profile / 'bin' / name, home / '.local/bin' / name)
+    for entry in (profile / 'share/terminfo').glob('*/*'):
+        directory = home / '.terminfo' / entry.parent.name
+        if not directory.parent.is_symlink() and not directory.is_symlink():
+            install_link(entry, directory / entry.name)
+    units = home / '.config/systemd/user'
+    if not any(path.exists() or path.is_symlink() for path in (units / 'rex.service', units / 'rex.socket')):
+        subprocess.run([rex, 'server', 'install'], check=True)
+    if subprocess.run([rex, '--autostart=false', 'whoami', '--json'], capture_output=True).returncode:
+        raise SystemExit('Rex is installed but its user server did not answer. Check the existing service and socket.')
+    install_skills(home, profile, providers)
+    agents = {'codex': ('codex', 'CODEX_HOME'), 'claudeAgent': ('claude', 'CLAUDE_CONFIG_DIR')}
+    for instance in providers.values():
+        if instance['driver'] not in agents:
+            continue
+        agent, variable = agents[instance['driver']]
+        directory = home / instance.get('config', {}).get('homePath', f'~/.{agent}').removeprefix('~/')
+        if directory.parent != home or directory.is_symlink() or not directory.is_dir():
+            continue
+        subprocess.run([rex, 'skill', 'setup', '--agent', agent],
+                       env={**os.environ, variable: str(directory)}, check=True)
+
+
+def nix_command(home):
+    nix = shutil.which('nix') or home / '.nix-profile/bin/nix'
+    return nix if Path(nix).is_file() else '/nix/var/nix/profiles/default/bin/nix'
+
+
+def install_rex(home, providers):
+    profile = home / '.local/state/home-manager-agents/rex'
+    build_profile(nix_command(home), profile, 'remote-rex')
+    setup_rex(home, profile, providers)
+
+
+def install_harness(home, providers):
+    profile = home / '.local/state/home-manager-agents/harness'
+    build_profile(nix_command(home), profile, 'remote-harness')
+    install_commands(home, profile)
+    install_skills(home, profile, providers)
+    subprocess.run([profile / 'bin/agent-private-skills'], check=True)
+
+
+def main(preferences=None):
+    home = Path.home()
+    state = home / '.local/state/home-manager-agents'
+    profile = state / 'profile'
+    nix = nix_command(home)
+    build_profile(nix, profile, 'remote-agents')
     configure_opencode(home / '.config/opencode', profile / 'share/opencode.json')
     install_commands(home, profile)
     defaults = t3_providers(profile)
     prepare_profiles(home, profile, defaults)
+    install_harness(home, defaults)
+    install_rex(home, defaults)
     for name, color in (preferences or {}).get('colors', {}).items():
         if name in defaults:
             defaults[name]['accentColor'] = color

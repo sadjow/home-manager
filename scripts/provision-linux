@@ -15,23 +15,28 @@ import tempfile
 
 
 # Keep workstation state, local Git metadata and private inputs out of the remote Nix source.
+REX_SOURCE = ('flake.nix', 'flake.lock', 'scripts/install-linux-agents')
+HARNESS_SOURCE = (
+    *REX_SOURCE, 'home/agent-tools.nix', 'home/claude/profiles.nix', 'home/codex/profiles.nix',
+    'scripts/link-private-skills', 'scripts/agent-harness',
+)
 SOURCE = (
-    'flake.nix', 'flake.lock', 'home/remote-agents.nix', 'home/opencode-defaults.nix',
-    'home/t3-linux.nix', 'home/t3-personal.nix', 'home/t3-organizations.nix',
-    'home/organizations.nix', 'home/claude/profiles.nix', 'home/codex/profiles.nix',
-    'scripts/install-linux-agents', 'scripts/login-github-linux', 'scripts/aws-setup',
+    *HARNESS_SOURCE, 'home/remote-agents.nix', 'home/opencode-defaults.nix',
+    'home/t3-linux.nix', 'home/t3-personal.nix', 'home/t3-organizations.nix', 'home/organizations.nix',
+    'scripts/login-github-linux', 'scripts/aws-setup',
 )
 INSTRUCTIONS = {'AGENTS.md': 'AGENTS.md', '.claude/CLAUDE.md': 'claude/CLAUDE.md'}
 
 
-def sources(root):
-    if any((root / name).is_symlink() for name in SOURCE):
+def sources(root, names=SOURCE):
+    if any((root / name).is_symlink() for name in names):
         raise SystemExit('Expected regular files in the portable profile.')
-    return {name: (root / name).read_text() for name in SOURCE}
+    return {name: (root / name).read_text() for name in names}
 
 
 def instructions(home):
     canonical = home / '.config/home-manager/home'
+    render = runpy.run_path(str(Path(__file__).with_name('render-agent-instructions')))['render']
     result = {}
     for name, source in INSTRUCTIONS.items():
         path = canonical / source
@@ -41,7 +46,12 @@ def instructions(home):
         data = path.read_bytes()
         if active.is_file() and active.read_bytes() != data:
             raise SystemExit('The active instructions differ from Home Manager. Reconcile them first.')
-        result[name] = data.decode()
+        if name == 'AGENTS.md':
+            if data != render(canonical, 'macos').encode():
+                raise SystemExit('Regenerate the macOS instructions before provisioning Linux.')
+            result[name] = render(canonical, 'linux')
+        else:
+            result[name] = data.decode()
     return result
 
 
@@ -178,12 +188,22 @@ def receive(home, payload):
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in SOURCE:
+        rex_only = 'rex_profiles' in payload
+        harness_only = 'harness_profiles' in payload
+        names = REX_SOURCE if rex_only else HARNESS_SOURCE if harness_only else SOURCE
+        for name in names:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(payload['source'][name])
-        sync_instructions(home, payload['instructions'])
         installer = runpy.run_path(str(root / 'scripts/install-linux-agents'))
+        if rex_only:
+            installer['install_rex'](home, payload['rex_profiles'])
+            return
+        if harness_only:
+            installer['install_harness'](home, payload['harness_profiles'])
+            sync_instructions(home, payload['instructions'])
+            return
+        sync_instructions(home, payload['instructions'])
         installer['main'](payload['t3'])
     seed_aws(home, payload['aws'])
     profile = home / '.local/state/home-manager-agents/profile'
@@ -202,21 +222,32 @@ def receive(home, payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('alias', help='Previously verified OpenSSH host alias')
-    parser.add_argument('--aws', action='store_true', help='Seed AWS Vault profile metadata on a fresh host')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--rex-only', action='store_true', help='Install Rex on a provisioned VM without updating T3, Git, AWS or instructions')
+    mode.add_argument('--harness-only', action='store_true', help='Refresh agent instructions and skills on a provisioned VM')
+    mode.add_argument('--aws', action='store_true', help='Seed AWS Vault profile metadata on a fresh host')
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', args.alias):
         parser.error('Supply a single SSH alias.')
     root, home = Path(__file__).resolve().parents[1], Path.home()
     providers = json.loads(subprocess.check_output(
         ['nix', 'eval', '--offline', '--json', '--file', root / 'home/t3-linux.nix']))
-    payload = dict(source=sources(root), instructions=instructions(home),
-                   t3=t3_preferences(home / '.t3/userdata/settings.json', providers),
-                   aws=aws_metadata(home / '.aws/config') if args.aws else {})
+    if args.rex_only:
+        payload = dict(source=sources(root, REX_SOURCE), rex_profiles=providers)
+    elif args.harness_only:
+        payload = dict(source=sources(root, HARNESS_SOURCE), instructions=instructions(home),
+                       harness_profiles=providers)
+    else:
+        payload = dict(source=sources(root), instructions=instructions(home),
+                       t3=t3_preferences(home / '.t3/userdata/settings.json', providers),
+                       aws=aws_metadata(home / '.aws/config') if args.aws else {})
     ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-           '-o', 'ForwardAgent=no', '-o', 'ConnectTimeout=10', args.alias]
-    print('Checking the SSH host and Ubuntu prerequisites.', flush=True)
-    subprocess.run(ssh + ['bash -s'], input=(root / 'scripts/bootstrap-linux').read_bytes(), check=True)
-    print('Installing the portable profile.', flush=True)
+           '-o', 'ForwardAgent=no', '-o', 'ClearAllForwardings=yes', '-o', 'ConnectTimeout=10', args.alias]
+    if not (args.rex_only or args.harness_only):
+        print('Checking the SSH host and Ubuntu prerequisites.', flush=True)
+        subprocess.run(ssh + ['bash -s'], input=(root / 'scripts/bootstrap-linux').read_bytes(), check=True)
+    action = 'Rex' if args.rex_only else 'agent instructions and skills' if args.harness_only else 'the portable profile'
+    print(f'Installing {action}.', flush=True)
     command = 'python3 -c ' + shlex.quote(Path(__file__).read_text()) + ' --receive'
     if subprocess.run(ssh + [command], input=json.dumps(payload).encode()).returncode:
         raise SystemExit('Remote setup failed. Inspect the last completed step before retrying.')

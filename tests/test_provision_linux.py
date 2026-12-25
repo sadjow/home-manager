@@ -1,6 +1,8 @@
 import json
+import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -32,11 +34,57 @@ class ProvisionTest(unittest.TestCase):
         self.assertNotIn('.git/config', files)
         self.assertNotIn('home/AGENTS.md', files)
 
-    def test_instructions_follow_the_active_source_and_preserve_remote_edits(self):
+    def test_harness_only_does_not_bootstrap_or_apply_other_vm_configuration(self):
+        self.assertFalse(set(setup['HARNESS_SOURCE']) & {'home/git.nix', 'scripts/aws-setup',
+                                                        'scripts/login-github-linux', 'home/remote-agents.nix'})
+        self.assertEqual(set(setup['REX_SOURCE']),
+                         {'flake.nix', 'flake.lock', 'scripts/install-linux-agents'})
+        files = setup['sources'](ROOT, setup['HARNESS_SOURCE'])
+        self.assertIn('scripts/agent-harness', files)
+        self.assertNotIn('home/AGENTS.md', files)
+        self.assertNotIn('home/instructions/macos.md', files)
+        self.instruction_sources()
+        data = setup['instructions'](self.home)
+        packages = []
+        with patch('runpy.run_path', return_value={
+                'install_harness': lambda home, providers: packages.append('harness')}):
+            previous = os.umask(0o077)
+            try:
+                setup['receive'](self.home, dict(source=files, instructions=data, harness_profiles={}))
+            finally:
+                os.umask(previous)
+        self.assertEqual(packages, ['harness'])
+        self.assertEqual((self.home / 'AGENTS.md').read_text(), data['AGENTS.md'])
+        self.assertFalse((self.home / '.t3').exists())
+        self.assertFalse((self.home / '.aws').exists())
+
+    def instruction_sources(self):
         base = self.home / '.config/home-manager/home'
         (base / 'claude').mkdir(parents=True)
-        (base / 'AGENTS.md').write_text('updated')
-        (base / 'claude/CLAUDE.md').write_text('@~/AGENTS.md')
+        for name in ('AGENTS.md', 'claude/CLAUDE.md'):
+            shutil.copyfile(ROOT / 'home' / name, base / name)
+        shutil.copytree(ROOT / 'home/instructions', base / 'instructions')
+        return base
+
+    def test_linux_receives_portable_guidance_without_mac_only_commands(self):
+        self.instruction_sources()
+        data = setup['instructions'](self.home)
+        self.assertIn('write in my voice', data['AGENTS.md'])
+        self.assertIn('without my authorization', data['AGENTS.md'])
+        for command in ('op-shared-session', '/Applications/', '/Users/', '~/.config/home-manager'):
+            self.assertNotIn(command, data['AGENTS.md'] + data['.claude/CLAUDE.md'])
+        self.assertIn('rex-project-services', data['AGENTS.md'])
+        self.assertIn('tmux-project-services', data['AGENTS.md'])
+        self.assertEqual(data['.claude/CLAUDE.md'].count('@~/AGENTS.md'), 1)
+
+    def test_instructions_follow_the_active_source_and_preserve_remote_edits(self):
+        base = self.instruction_sources()
+        (self.home / '.codex').mkdir()
+        active = self.home / '.codex/AGENTS.md'
+        active.write_text('different')
+        with self.assertRaisesRegex(SystemExit, 'active instructions'):
+            setup['instructions'](self.home)
+        active.write_bytes((base / 'AGENTS.md').read_bytes())
         data = setup['instructions'](self.home)
         remote = self.home / 'vm'
         setup['sync_instructions'](remote, data)

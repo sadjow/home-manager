@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -33,6 +34,42 @@ class LinuxAgentsTest(unittest.TestCase):
         self.assertEqual((commands / 'codex').readlink(), Path('installed-by-t3'))
         self.assertTrue((commands / 'claude').samefile(profile / 'bin/claude'))
 
+    def test_only_portable_skills_reach_linux_profiles_and_existing_paths_survive(self):
+        profile = self.home / 'profile'
+        source = profile / 'share/skills/example'
+        source.mkdir(parents=True)
+        (source / 'SKILL.md').touch()
+        providers = {'work': {'driver': 'claudeAgent', 'config': {'homePath': '~/.claude-work'}}}
+        own = self.home / '.claude/skills/example'
+        own.mkdir(parents=True)
+        (own / 'SKILL.md').write_text('local')
+        for _ in range(2):
+            installer['install_skills'](self.home, profile, providers)
+        for directory in ('.agents', '.claude-work'):
+            self.assertTrue((self.home / directory / 'skills/example').samefile(source))
+        self.assertEqual((own / 'SKILL.md').read_text(), 'local')
+        self.assertFalse((self.home / '.config/skills-private').exists())
+
+    def test_rex_installs_personal_service_and_leaves_an_existing_unit_running(self):
+        profile = self.home / 'rex'
+        (profile / 'bin').mkdir(parents=True)
+        (profile / 'share/terminfo/x').mkdir(parents=True)
+        (profile / 'share/terminfo/x/xterm-rex').touch()
+        cli = profile / 'bin/rex'
+        cli.write_text('#!/bin/sh\necho "$*" >> "$HOME/actions"\n')
+        cli.chmod(0o700)
+        with patch.dict(os.environ, HOME=str(self.home)):
+            installer['setup_rex'](self.home, profile, {})
+            unit = self.home / '.config/systemd/user/rex.service'
+            unit.parent.mkdir(parents=True, exist_ok=True)
+            unit.write_text('custom')
+            installer['setup_rex'](self.home, profile, {})
+        actions = (self.home / 'actions').read_text().splitlines()
+        self.assertEqual(actions.count('server install'), 1)
+        self.assertTrue((self.home / '.local/bin/rex').samefile(cli))
+        self.assertTrue((self.home / '.terminfo/x/xterm-rex').is_file())
+        self.assertEqual(unit.read_text(), 'custom')
+
     def test_t3_uses_the_profile_even_with_a_standalone_codex_on_path(self):
         def build(args, **kwargs):
             profile = args[args.index('--out-link') + 1]
@@ -45,7 +82,9 @@ class LinuxAgentsTest(unittest.TestCase):
         standalone = self.home / '.local/bin/codex'
         standalone.parent.mkdir(parents=True)
         standalone.write_text('standalone')
-        with patch.object(Path, 'home', return_value=self.home), patch('subprocess.run', build):
+        with patch.object(Path, 'home', return_value=self.home), patch('subprocess.run', build), \
+                patch.dict(installer['main'].__globals__, install_rex=lambda home, providers: None,
+                           install_harness=lambda home, providers: None):
             installer['main']()
         settings = json.loads((self.home / '.t3/userdata/settings.json').read_bytes())
         binary = settings['providerInstances']['codex']['config']['binaryPath']

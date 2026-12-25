@@ -44,6 +44,11 @@
       flake = false;
     };
 
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     pi-nix.url = "github:sadjow/pi-nix";
 
     aith = {
@@ -53,7 +58,7 @@
 
   };
 
-  outputs = { self, nixpkgs, nixpkgs-gh, nixpkgs-ollama, nixpkgs-opencode, pi-nix, home-manager, darwin, devenv, claude-code, codex-cli, aith, skills, ... }:
+  outputs = { self, nixpkgs, nixpkgs-gh, nixpkgs-ollama, nixpkgs-opencode, pi-nix, home-manager, darwin, devenv, claude-code, codex-cli, aith, skills, rex, ... }:
     let
       darwinSystem = "aarch64-darwin";
       linuxSystem = "x86_64-linux";
@@ -75,9 +80,38 @@
       });
     in
     {
-      packages.${linuxSystem}.remote-agents = import ./home/remote-agents.nix (
-        agentPackagesFor linuxSystem // { pkgs = nixpkgsFor.${linuxSystem}; }
-      );
+      packages.${linuxSystem} = {
+        remote-rex =
+          let
+            pkgs = nixpkgsFor.${linuxSystem};
+            package = rex.packages.${linuxSystem}.default;
+          in pkgs.linkFarm "remote-rex" [
+            { name = "bin/rex"; path = pkgs.lib.getExe package; }
+            { name = "bin/tmux"; path = pkgs.lib.getExe pkgs.tmux; }
+            { name = "bin/jq"; path = pkgs.lib.getExe pkgs.jq; }
+            { name = "share/terminfo"; path = "${package}/share/terminfo"; }
+            { name = "share/skills/rex-project-services"; path = "${skills}/skills/rex-project-services"; }
+            { name = "share/skills/tmux-project-services"; path = "${skills}/skills/tmux-project-services"; }
+          ];
+
+        remote-harness =
+          let
+            pkgs = nixpkgsFor.${linuxSystem};
+            tools = import ./home/agent-tools.nix { inherit pkgs; };
+            commands = pkgs.lib.mapAttrsToList (name: package: {
+              name = "bin/${name}";
+              path = pkgs.lib.getExe package;
+            }) tools.commands;
+            portableSkills = map (name: {
+              name = "share/skills/${name}";
+              path = "${skills}/skills/${name}";
+            }) [ "evolve-agent-harness" "github-media-attachments" ];
+          in pkgs.linkFarm "remote-harness" (commands ++ portableSkills);
+
+        remote-agents = import ./home/remote-agents.nix (
+          agentPackagesFor linuxSystem // { pkgs = nixpkgsFor.${linuxSystem}; }
+        );
+      };
 
       checks = nixpkgs.lib.genAttrs [ darwinSystem ] (system:
         let
@@ -142,11 +176,13 @@
             cd source
             bash scripts/check-agent-skills
             python3 tests/test_agent_harness.py
+            python3 tests/test_linux_agents.py
+            python3 tests/test_provision_linux.py
             touch "$out"
           '';
 
           agent-instructions = pkgs.runCommand "agent-instructions-check" {
-            nativeBuildInputs = [ pkgs.bash pkgs.coreutils ];
+            nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.python3 ];
           } ''
             cp -R ${self} source
             chmod -R u+w source

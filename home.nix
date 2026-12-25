@@ -1,6 +1,7 @@
 { config, pkgs, lib, devenv, aith, ghPackage, piPackage, ... }:
 
 let
+  agentTools = import ./home/agent-tools.nix { inherit pkgs; };
   globalAgentInstructions = config.lib.file.mkOutOfStoreSymlink
     "${config.home.homeDirectory}/.config/home-manager/home/AGENTS.md";
   piProfile = { command, agentDirectory }: pkgs.writeShellScriptBin command ''
@@ -120,17 +121,9 @@ in {
 
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
   # plain files is through 'home.file'.
-  home.file = {
-    # Keep shared agent guidance in one versioned source of truth.
-    "AGENTS.md" = {
-      source = globalAgentInstructions;
-      force = true;
-    };
-    ".codex/AGENTS.md" = {
-      source = globalAgentInstructions;
-      force = true;
-    };
-
+  home.file = lib.genAttrs
+    ([ "AGENTS.md" ] ++ map (directory: "${directory}/AGENTS.md") agentTools.codex)
+    (_: { source = globalAgentInstructions; }) // {
     # Global asdf tool versions
     ".tool-versions".text = ''
       ruby 3.2.9

@@ -12,9 +12,9 @@ weights and other data need separate backups.
    channel and set up a dedicated OpenSSH alias. A replacement machine needs its
    own verified key. Check disk space and outbound access to the Nix caches.
 2. Use the Home Manager checkout containing this script, with Python 3.10+ and
-   Nix available. Keep the current instructions in
-   `~/.config/home-manager/home/AGENTS.md` and `home/claude/CLAUDE.md` in that
-   checkout. Check that the installed Codex and Claude copies agree with them.
+   Nix available. Check the [instruction projections](AGENT_HARNESS.md#change-my-instructions)
+   and the Claude adapter against the active Mac files. Provisioning renders
+   the Linux instructions separately and preserves local edits on the VM.
 3. Replace `my-dev-host` with the verified alias. Use `--aws` for the existing
    AWS Vault profile groups. Omit it on machines that should have no AWS settings.
 
@@ -40,6 +40,67 @@ first. The automatic single-user install checks the release archive against the
 [upstream SHA-256](https://releases.nixos.org/nix/nix-2.36.1/install).
 Use single-user Nix on a personal machine. Reconnect if the user bus was just
 installed. The login shell must include `~/.local/bin` on PATH.
+
+## Rex and personal agent instructions
+
+Full provisioning installs separate Nix profiles for the agent commands,
+the harness and Rex. To refresh just one part on an existing provisioned
+VM, use the verified SSH alias and run the corresponding command from the Mac.
+
+```sh
+./scripts/provision-linux --rex-only "$host"
+./scripts/provision-linux --harness-only "$host"
+```
+
+The first command uses the [official Rex Linux package](https://www.superlogical.com/rex/docs/linux/installation)
+pinned in `flake.lock`. It links the CLI, terminal definitions and service
+skills, keeps existing jq and tmux installations and runs Rex's agent setup
+for the installed Codex and Claude profiles. Review new hooks through the
+client, including `/hooks` in each Codex profile where required. Existing
+systemd user units are preserved. If a server fails to answer, inspect its
+state before changing it. Restarting a server can interrupt other work.
+
+The second command installs the [agent commands](AGENT_HARNESS.md), selected
+public dependencies and Linux instructions. It reconciles only the VM's
+private selection. Set up that selection on the VM before migration if
+private workflows must stay enabled. Neither command reapplies Git, T3, AWS
+or disk settings. The Rex-only path leaves instructions and profile selections
+untouched. Check the server, login environment and persistence separately.
+
+```sh
+ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "$host" \
+  'systemctl --user is-active rex.socket rex.service; loginctl show-user "$(id -un)" -p Linger'
+ssh "$host" 'sh -lc "command -v rex agent-harness agent-private-skills"'
+rex hosts list
+```
+
+Add the following entry once in the Mac CLI if it is absent. Set the SSH
+alias itself to use a pinned host key and no agent forwarding because Rex
+uses the local SSH configuration. A personal server needs no public Rex port.
+
+```sh
+rex hosts add "$host" "ssh://$host"
+rex hosts check "$host"
+rex -S "$host" ls
+```
+
+Confirm the status says **reachable**. The check command can exit successfully
+for an unreachable host. In Rex for Mac, open **Settings → Remote Hosts**
+and add the same SSH address if missing. In Rex 1.0.1 the app's saved list
+and the CLI list need separate verification. When the remote host has no
+sessions, use a verified remote working directory. For example, if the
+login account is `ubuntu`, run
+`rex -S "$host" new "Development" --window Shell --cwd /home/ubuntu`.
+Press **⌘K** and confirm that the remote session appears under the right host.
+The server keeps the session available after the app closes. Recheck actual
+service health after a reboot.
+
+If T3 Connect works but Rex times out, verify the SSH route independently.
+A rule restricted to a single public IPv4 address stops matching when the
+network changes. Prefer a stable private route for roaming. Review any access
+change separately, keep existing rules and confirm the host key before
+reconnecting. The [optional private route](#optional-private-route) keeps
+the same OpenSSH trust model.
 
 ## First sign-ins
 

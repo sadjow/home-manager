@@ -21,8 +21,9 @@ alias, which would take precedence over native AGENTS.md discovery. See the
 [release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.277)
 for provider availability.
 
-Global instructions remain in `home/AGENTS.md`, linked at `~/AGENTS.md` and
-`~/.codex/AGENTS.md`. The global `~/.claude/CLAUDE.md` imports `~/AGENTS.md` and adds
+The [personal instruction sources](AGENT_HARNESS.md#change-my-instructions)
+render into `home/AGENTS.md` for macOS. This file is linked at `~/AGENTS.md`
+and in every Codex home. The global `~/.claude/CLAUDE.md` imports `~/AGENTS.md` and adds
 Claude-specific guidance from `home/claude/CLAUDE.md`. This user-scope import
 remains necessary independently of project-file discovery. In a fresh Claude
 session, confirm the startup message reports `AGENTS.md loaded` and use `/memory`
@@ -117,9 +118,9 @@ subcommand to confirm that the caller's first argument reaches Claude Code.
 `home/agent-skills.nix` owns this configuration's links in `~/.claude/skills`
 and in each isolated profile's `skills` directory.
 Public skills resolve to the pinned `sadjow/skills` source in the Nix store;
-private skills resolve directly to the local private checkout. Selected upstream
-skills retain links to their installer-managed sources under `~/.agents/skills`.
-The public and private links share their targets with the other configured clients.
+an [explicit profile selection](AGENT_HARNESS.md#select-private-skills) enables
+private links to the local checkout. Selected upstream skills retain links to
+their installer-managed sources under `~/.agents/skills`.
 
 See [Agent skills](../README.md#agent-skills) for the authoritative installation
 paths, update workflow, verification, and migration recovery instructions. Skill
@@ -127,7 +128,7 @@ contents are maintained outside this Home Manager repository.
 
 ## Isolated Profiles
 
-Each entry under `isolated` in `home/claude/profiles.nix` installs a command that runs the stable wrapper with `CLAUDE_CONFIG_DIR` set to its directory, for example `claude-stackbuilders` with `~/.claude-stackbuilders`. The profile signs in to its own account and keeps its own transcripts, project memory, plugins, and `.claude.json` state, while Home Manager installs the same instructions, settings, agents, commands, hooks, skills, and remote MCP servers as the default profile. Settings changed through `/config` stay in the profile where they were made.
+Each entry under `isolated` in `home/claude/profiles.nix` installs a command that runs the stable wrapper with `CLAUDE_CONFIG_DIR` set to its directory, for example `claude-stackbuilders` with `~/.claude-stackbuilders`. The profile signs in to its own account and keeps its own transcripts, project memory, plugins, and `.claude.json` state, while Home Manager installs the same instructions, settings, agents, commands, hooks, public skills, and remote MCP servers as the default profile. Each profile has its own selection of private skills. Settings changed through `/config` stay in the profile where they were made.
 
 Claude Code [keys the macOS Keychain entry to the configuration directory](https://code.claude.com/docs/en/authentication), so subscription logins in different profiles stay signed in at the same time. That separation does not cover Claude Console sign-ins without an API key, which are stored outside the configuration directory. The editor extensions launch their bundled binary and keep using the default profile.
 
@@ -169,7 +170,7 @@ Top-level `effortLevel` reaches only Opus 5, Fable 5.1, and earlier models, and 
 
 ## Context Budget
 
-Always-loaded context is deliberately small. `home/AGENTS.md` loads into every Claude Code and Codex session, and `scripts/check-agent-instructions`, which runs in `nix flake check`, holds it to a word budget. The budget is a chosen review point, not a client limit: Claude Code recommends keeping each instruction file [under 200 lines](https://code.claude.com/docs/en/memory), and Codex reads the global `~/.codex/AGENTS.md` in full, outside the `project_doc_max_bytes` cap that bounds repository instruction files. Studies found that context files do not measurably improve task success ([Gloaguen et al.](https://arxiv.org/abs/2602.11988), [Khatri](https://arxiv.org/abs/2607.27250)) while raising inference cost by over 20% in the first, although agents follow their instructions well; adherence also degrades as instructions accumulate and favors earlier ones ([IFScale](https://arxiv.org/abs/2507.11538)). The file therefore keeps authority, safety, and non-standard practices that no skill or check owns, with authority and safety first. When the check fails, remove guidance that a skill or check already owns, move conditional guidance into a skill, or raise the budget in the same commit with its reason. The budget covers only this file; project instructions, memory, and the skill listing also load in every session, so compare the whole first-turn prompt with the measurement below.
+Always-loaded context is deliberately small. `home/AGENTS.md` loads into every Claude Code and Codex session, and `scripts/check-agent-instructions`, which runs in `nix flake check`, holds it to a word budget. The budget is a chosen review point, not a client limit: Claude Code recommends keeping each instruction file [under 200 lines](https://code.claude.com/docs/en/memory), and Codex reads the global `~/.codex/AGENTS.md` in full, outside the `project_doc_max_bytes` cap that bounds repository instruction files. Studies found that context files do not measurably improve task success ([Gloaguen et al.](https://arxiv.org/abs/2602.11988), [Khatri](https://arxiv.org/abs/2607.27250)) while raising inference cost by over 20% in the first, although agents follow their instructions well; adherence also degrades as instructions accumulate and favors earlier ones ([IFScale](https://arxiv.org/abs/2507.11538)). The file therefore keeps authority, safety, and non-standard practices that no skill or check owns, with authority and safety first. When the check fails, remove guidance that a skill or check already owns, move conditional guidance into a skill, or raise the budget in the same commit with its reason. The check covers each rendered personal projection; project instructions, memory, and the skill listing also load in every session, so compare the whole first-turn prompt with the measurement below.
 
 `home/claude/settings.json` caps each skill listing entry with `skillListingMaxDescChars` and lists skills that are only ever invoked by name as `name-only` through `skillOverrides`, so the listing stays under `skillListingBudgetFraction`. When the listing still exceeds the budget, Claude Code silently drops descriptions starting with the least-used skills, so an important skill can lose its routing text without any warning; `/context` shows the listing size and `/skill-doctor` shows which skills cost most. `communicate-as-servant-leader`, `explain-and-present`, `make-wording-precise`, and `review-pr-collaboratively` are `user-invocable-only` instead, which hides them from Claude so they apply only when invoked with `/<skill>`.
 
