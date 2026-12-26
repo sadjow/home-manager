@@ -284,15 +284,27 @@ across organizations without becoming a team default.
   Running the generated launch agent command against an isolated home
   updated just the installed plugin. The Linux harness evaluated. These
   tests made no change to a live account or VM.
+- [x] Enable [automatic publication](https://github.com/sadjow/skills/blob/6b216bdb9e4c2b3125323de5819c7013cacbe955/docs/plugins.md#enable-publication-once)
+  on 2026-12-26. The private GitHub App has contents write access and
+  metadata read access only on [the marketplace](https://github.com/sadjow/agent-plugins).
+  The installation API listed that repository alone. The source's
+  `plugin-release` environment accepts only the `main` branch. Its client
+  ID and signing key are scoped to that environment. The repository variable
+  `PLUGIN_MARKETPLACE` selects the destination.
+- [x] Repeat the first release from the same source revision. The initial
+  release was manual. This [manual dispatch on main](https://github.com/sadjow/skills/actions/runs/51946417135)
+  passed validation, minted an installation token and ran the publisher.
+  The new build matched all 43 files in Git and all six release downloads.
+  The branch and tag stayed on the original commit. This verifies a retry
+  against an existing release. The next push exercises creation of a new one.
 
 ### Remaining rollout and recovery
 
-- [ ] Enable [automatic publication](https://github.com/sadjow/skills/blob/main/docs/plugins.md#enable-publication-once)
-  for the existing destination. The first release used the verified CI
-  build and a manual push. The publish job was skipped. Configure the
-  dedicated GitHub App, the `plugin-release` environment and the
-  `PLUGIN_MARKETPLACE` repository variable before testing the next
-  default branch update. Verify its tag, assets and downstream sync.
+- [ ] On the next reviewed push or merge to the source default branch,
+  confirm the [workflow](https://github.com/sadjow/skills/blob/main/.github/workflows/ci.yml)
+  ran on the push, the App advanced the marketplace branch and tag together,
+  and the published downloads match the build. Verify downstream sync in
+  each enrolled client separately.
 - [ ] Pilot one plugin in each personal cloud account with a matching request, a near miss,
   explicit invocation, update and opt-out. Record any difference between
   discovery and actual model selection. Keep account evidence private.
