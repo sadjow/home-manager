@@ -64,7 +64,7 @@ Personal Nix home-manager configuration for macOS (Apple Silicon) that manages u
 - `home/default-apps.nix`: the activation command that makes Visual Studio Code the macOS default app for code files through `scripts/set-default-app.js` (`README.md`, Default app for code files section)
 - `home/desktop-launcher/`: the launcher app builder and icon template that `home/claude-desktop.nix` and `home/chatgpt-desktop.nix` share
 - `home/organizations.nix`: organization display names and accent colors shared by `home/t3-code.nix` and the desktop launcher apps
-- `home/codex.nix`, `home/codex/profiles.nix`, and `home/codex/launcher.nix`: Codex defaults, isolated profiles, and the launcher that starts `codex` and each profile command with the start folder trusted (`README.md`, Codex permissions section)
+- `home/codex.nix`, `home/codex/profiles.nix`, and `home/codex/launcher.nix`: Codex defaults, isolated profiles, and [folder trust](#folder-trust) at startup
 - `home/t3-code.nix`: T3 Code provider instances reconciled into `~/.t3/userdata/settings.json` (`README.md`, T3 Code providers section)
 - `.agents/skills/`: skills for this repository only, discovered there by Codex and through the links in `.claude/skills/` by Claude Code
 
@@ -122,9 +122,13 @@ has no setting that trusts every folder. The commands `codex` and
 start, the launcher marks the Git repository that contains the current folder as
 trusted for that session, or the current folder itself outside a repository. In a
 linked Git worktree, the launcher marks the worktree and its main repository.
-Codex then starts without the question and applies the project's own `.codex`
-settings, as it does for a folder that you trusted by hand. The launcher writes
-nothing to `config.toml`, so removing the launcher restores the question.
+Codex applies the trusted project's own `.codex` settings without asking.
+The launcher keeps these trust decisions in the current session.
+
+When an isolated profile starts in your home directory, the launcher marks
+that directory as untrusted. This keeps Codex from treating your personal
+`~/.codex/config.toml` and its plugins as project settings. Start in the
+project directory to load that project's configuration.
 
 Codex still asks in these cases:
 

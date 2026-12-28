@@ -242,6 +242,15 @@
 
               (cd 'outside "quoted" \folder' && ${launch}) > outside-repository
               $check outside-repository --trusted "$(cd 'outside "quoted" \folder' && pwd -P)"
+
+              mkdir -p "$HOME/.codex" "$HOME/.codex-work"
+              physical_home=$(cd "$HOME" && pwd -P)
+              (cd "$HOME" && CODEX_HOME="$HOME/.codex" ${launch}) > personal-home
+              $check personal-home --trusted "$physical_home"
+              (cd "$HOME" && CODEX_HOME="$HOME/.codex-work" ${launch} resume --last) > isolated-home
+              $check isolated-home --untrusted "$physical_home" -- resume --last
+              (cd repository/nested && CODEX_HOME="$HOME/.codex-work" ${launch}) > isolated-repository
+              $check isolated-repository --trusted "$(cd repository && pwd -P)"
               touch "$out"
             '';
 
